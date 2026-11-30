@@ -16,6 +16,7 @@ TdClient::TdClient(BMessenger target)
 	fTarget(target),
 	fWantNewInstance(true),
 	fQuit(false),
+	fClosed(false),
 	fThread(-1)
 {
 }
@@ -47,6 +48,17 @@ TdClient::NewInstance()
 	std::lock_guard<std::mutex> lock(fLock);
 	fQueue.Clear();
 	fWantNewInstance = true;
+	fClosed = false;
+}
+
+
+bool
+TdClient::WaitClosed(bigtime_t timeout)
+{
+	const bigtime_t end = system_time() + timeout;
+	while (!fClosed && system_time() < end)
+		snooze(20000);
+	return fClosed;
 }
 
 
@@ -108,6 +120,10 @@ TdClient::_Run()
 			std::lock_guard<std::mutex> lock(fLock);
 			fQueue.OnObject(object, system_time() / 1e6);
 		}
+		if (pp::Type(object) == "updateAuthorizationState"
+			&& pp::Type(pp::Field(object, "authorization_state"))
+				== "authorizationStateClosed")
+			fClosed = true;
 		// Parsed once: the app takes the object (and deletes it).
 		pp::json* parsed = new pp::json(std::move(object));
 		BMessage message(kMsgTdObject);

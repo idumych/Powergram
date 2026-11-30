@@ -3278,6 +3278,21 @@ App::_SendUnread()
 bool
 App::QuitRequested()
 {
+	// The registrar takes "false" as refusing to shut down, and waits 3
+	// seconds for an answer: close TDLib here, within that, and quit.
+	bool shutdown = false;
+	if (CurrentMessage() != nullptr)
+		CurrentMessage()->FindBool("_shutdown_", &shutdown);
+	if (shutdown && !fClosed && fClient != nullptr) {
+		if (!fQuitting) {
+			fQuitting = true;
+			_SetOnline(false);
+			_Send({{"@type", "close"}}, true);
+		}
+		fClient->WaitClosed(2500000);
+		fClosed = true;
+	}
+
 	if (fClosed || fClient == nullptr) {
 		_CloseWindows();
 		return true;

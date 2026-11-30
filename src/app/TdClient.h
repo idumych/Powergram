@@ -34,6 +34,9 @@ public:
 	// Queues a request; the TDLib thread sends it when the throttle allows.
 	// Urgent: login steps, close and log out, ahead of everything else.
 	void Send(const pp::json& request, bool urgent = false);
+	// Waits up to `timeout` for TDLib to reach authorizationStateClosed,
+	// for when the app can't read its messages (system shutdown).
+	bool WaitClosed(bigtime_t timeout);
 
 private:
 	static status_t _Thread(void* data);
@@ -44,5 +47,6 @@ private:
 	pp::SendQueue fQueue;              // guarded by fLock
 	bool fWantNewInstance;             // guarded by fLock
 	std::atomic<bool> fQuit;
+	std::atomic<bool> fClosed;
 	thread_id fThread;
 };
