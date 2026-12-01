@@ -24,3 +24,4 @@ dist/
 .haiku-headers/
 .haiku-arm64/
 .vos-sdk/
+/release/*/
