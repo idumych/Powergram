@@ -11,7 +11,7 @@ class BBitmap;
 
 class StickerPlayer {
 public:
-	enum Format { kTgs = 1, kWebm = 2 };
+	enum Format { kTgs = 1, kWebm = 2, kMp4 = 3 };
 
 	// nullptr if the file can't be played (not there yet, broken, or a
 	// format this build can't decode).
@@ -29,3 +29,7 @@ public:
 // Video stickers: in WebmPlayer.cpp, or a stand-in returning nullptr where
 // libvpx and libwebm aren't available.
 StickerPlayer* OpenWebmSticker(const BString& path);
+// GIFs (Telegram sends them as silent MP4s), playing over and over in the
+// chat: H.264 decoded with FFmpeg, loaded at run time (Mp4Player.cpp).
+// nullptr without FFmpeg, and the still thumbnail stays.
+StickerPlayer* OpenGifPlayer(const BString& path);

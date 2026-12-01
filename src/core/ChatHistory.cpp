@@ -133,6 +133,10 @@ VideoMedia(const json& video, Media::Kind kind, const char* fileField)
 		media.height = (int32_t)Int(mini, "height");
 	}
 	media.fullFileId = (int32_t)Int(Field(video, fileField), "id");
+	if (kind == Media::kAnimation) {
+		media.animationFileId = media.fullFileId;
+		media.animationFormat = Media::kMp4;
+	}
 	return media;
 }
 

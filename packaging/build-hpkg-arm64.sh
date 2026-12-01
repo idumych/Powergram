@@ -42,12 +42,15 @@ done
 # The package; haiku >= r1~beta6 is satisfied by Renku arm64
 # (r1~beta6_hrevNNNNN_NNN). Opus and libogg come from Renku's arm64 ports,
 # and pictures need the translators, a package of their own on Renku arm64;
-# emoji need noto_emoji, which the app asks for when it's missing.
+# emoji need noto_emoji, which the app asks for when it's missing. GIFs
+# play with FFmpeg's libavcodec (ffmpeg6 or ffmpeg8 from Renku's ports),
+# which the app loads itself (Mp4Player.cpp).
 # The host mimeset can't read arm64 binaries.
 PKG="$ROOT/obj/hpkg-$ARCH"
 REQ="
 	lib:libopus
 	lib:libogg
+	lib:libavcodec
 	haiku_datatranslators"
 set_attrs() {
 	addattr -t mime BEOS:TYPE application/x-vnd.Be-elfexecutable "$1"

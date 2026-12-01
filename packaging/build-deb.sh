@@ -77,6 +77,8 @@ chmod 0755 "$PKG/DEBIAN/postinst"
 SIZE=$(du -sk --apparent-size --exclude=DEBIAN "$PKG" | cut -f1)
 # Debian long description: one leading space per line, " ." for blank lines
 LONGDESC=$(sed -e 's/^$/./' -e 's/^/ /' "$DESCRIPTION_FILE")
+# GIFs play with FFmpeg's libavcodec, which the app loads itself (any of
+# these; without one they show their thumbnail).
 cat > "$PKG/DEBIAN/control" <<EOF
 Package: $APP_CMD
 Version: ${VERSION}-${REVISION}
@@ -84,6 +86,7 @@ Architecture: ${ARCH}
 Maintainer: ${PACKAGER}
 Installed-Size: ${SIZE}
 Depends: ${VOS_DEPENDS}, libc6 (>= 2.38), libstdc++6 (>= 11), libgcc-s1 (>= 3.0), attr${DEB_DEPENDS_EXTRA:+, $DEB_DEPENDS_EXTRA}
+Recommends: libavcodec61 | libavcodec62 | libavcodec60 | libavcodec59
 Section: ${DEB_SECTION}
 Priority: optional
 Homepage: ${HOMEPAGE}

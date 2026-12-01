@@ -14,7 +14,7 @@ CORE_SRCS := src/core/AuthFlow.cpp src/core/ChatList.cpp src/core/ChatHistory.cp
 	src/core/SendQueue.cpp src/core/Files.cpp src/core/Stickers.cpp \
 	src/core/Format.cpp src/core/Presence.cpp src/core/ChatInfo.cpp \
 	src/core/Links.cpp src/core/Pinned.cpp src/core/VoiceNote.cpp src/core/Mentions.cpp \
-	src/core/Profile.cpp src/core/QrCode.cpp src/core/SecretChat.cpp src/core/Contacts.cpp src/core/Compose.cpp src/core/Lottie.cpp src/core/Webm.cpp src/core/Kinetic.cpp \
+	src/core/Profile.cpp src/core/QrCode.cpp src/core/SecretChat.cpp src/core/Contacts.cpp src/core/Compose.cpp src/core/Lottie.cpp src/core/Webm.cpp src/core/Mp4.cpp src/core/Kinetic.cpp \
 	src/core/IgnoreList.cpp \
 	src/third_party/qrcodegen/qrcodegen.cpp
 APP_SRCS := src/app/App.cpp src/app/TdClient.cpp src/app/Settings.cpp \
@@ -25,7 +25,7 @@ APP_SRCS := src/app/App.cpp src/app/TdClient.cpp src/app/Settings.cpp \
 	src/app/VoiceRecorder.cpp src/app/MentionPopup.cpp src/app/MediaProbe.cpp \
 	src/app/AvatarView.cpp src/app/ProfileWindow.cpp src/app/NewChatWindow.cpp src/app/ComposeWindows.cpp \
 	src/app/MediaWindow.cpp src/app/VideoPlayback.cpp src/app/LottieRenderer.cpp \
-	src/app/StickerPlayer.cpp src/app/WebmPlayer.cpp src/app/TouchScroll.cpp src/app/SendFilesWindow.cpp
+	src/app/StickerPlayer.cpp src/app/WebmPlayer.cpp src/app/Mp4Player.cpp src/app/TouchScroll.cpp src/app/SendFilesWindow.cpp
 
 BUILD := obj
 CORE_OBJS := $(CORE_SRCS:%.cpp=$(BUILD)/%.o)
@@ -160,11 +160,13 @@ mockup: $(BUILD)/PowergramMockup
 $(BUILD)/PowergramMockup: $(BUILD)/tests/mockup.o $(CORE_OBJS) $(MOCKUP_OBJS)
 	$(CXX) -o $@ $^ -lbe -lmedia -ltracker -ltranslation -llocalestub -lopus -logg -lz
 
-# Frames of an animated sticker (.tgs, Lottie .json or .webm) drawn into a PNG.
+# Frames of an animated sticker (.tgs, Lottie .json or .webm) or a GIF's .mp4
+# drawn into a PNG.
 lottie-render: $(BUILD)/lottie_render
 $(BUILD)/lottie_render: $(BUILD)/tests/lottie_render.o $(BUILD)/src/app/LottieRenderer.o \
 		$(BUILD)/src/app/StickerPlayer.o $(BUILD)/src/app/WebmPlayer.o \
-		$(BUILD)/src/core/Lottie.o $(BUILD)/src/core/Webm.o
+		$(BUILD)/src/app/Mp4Player.o $(BUILD)/src/core/Lottie.o $(BUILD)/src/core/Webm.o \
+		$(BUILD)/src/core/Mp4.o
 	$(CXX) -o $@ $^ -lbe -ltranslation -lz
 
 # The entry's icon buttons and a picker with made-up content.

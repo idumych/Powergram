@@ -179,7 +179,9 @@ MessageView::_StickerFrame(const MessageRow& row, BRect box)
 	auto it = fPlaying.find(key);
 	if (it == fPlaying.end()) {
 		Playing playing;
-		playing.player = StickerPlayer::Open(row.animationPath, row.animationFormat);
+		playing.player = row.animationFormat == StickerPlayer::kMp4
+			? OpenGifPlayer(row.animationPath)
+			: StickerPlayer::Open(row.animationPath, row.animationFormat);
 		it = fPlaying.emplace(key, playing).first;
 	}
 	Playing& playing = it->second;
@@ -400,8 +402,10 @@ MessageView::_DrawMedia(const MessageRow& row, const Layout& l, rgb_color fg,
 		bitmap = _Bitmap(row, &blurred, row.mediaKind == 5);
 	float radius = roundf(line * 0.5f);
 
-	// An animated sticker playing: its current frame.
-	if (row.mediaKind == 2 && !row.animationPath.IsEmpty()) {
+	// An animated sticker or a GIF playing: its current frame (a GIF's
+	// "GIF" badge would be drawn over by the next frame, so it has none).
+	if ((row.mediaKind == 2 || (row.mediaKind == 4 && !hidden))
+		&& !row.animationPath.IsEmpty()) {
 		if (const BBitmap* frame = _StickerFrame(row, box)) {
 			SetDrawingMode(B_OP_ALPHA);
 			SetBlendingMode(B_PIXEL_ALPHA, B_ALPHA_OVERLAY);

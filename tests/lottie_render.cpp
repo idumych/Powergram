@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Renders frames of an animated sticker (Lottie .json or .tgs, or .webm)
-// side by side into a PNG, to look at what the sticker players draw:
+// or a GIF (.mp4) side by side into a PNG, to look at what the sticker players draw:
 //   lottie_render <file> <out.png> [size] [frames]
 #include <Application.h>
 #include <Bitmap.h>
@@ -28,11 +28,12 @@ main(int argc, char** argv)
 	}
 	BApplication app("application/x-vnd.Powergram-lottie-render");
 	BString path(argv[1]);
-	if (path.EndsWith(".webm")) {
+	if (path.EndsWith(".webm") || path.EndsWith(".mp4")) {
 		// Frames a tenth of a second apart, through the player.
 		int32 size = argc > 3 ? atoi(argv[3]) : 160;
 		int32 frames = argc > 4 ? atoi(argv[4]) : 6;
-		StickerPlayer* player = StickerPlayer::Open(path, StickerPlayer::kWebm);
+		StickerPlayer* player = path.EndsWith(".mp4") ? OpenGifPlayer(path)
+			: StickerPlayer::Open(path, StickerPlayer::kWebm);
 		if (player == nullptr) {
 			fprintf(stderr, "can't play %s\n", argv[1]);
 			return 1;

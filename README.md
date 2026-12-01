@@ -83,7 +83,9 @@ made-up data so far.
 - Photos, videos, GIFs, round video messages and stickers; animated
   stickers play, both Lottie (.tgs, drawn by Powergram itself) and video
   (.webm, with libvpx) ones, in chats and as the first frame in the picker;
-  spoilers and self-destructing photos
+  GIFs play by themselves in the chat (with FFmpeg's libavcodec, if it's
+  installed), and a click opens them as usual; spoilers and
+  self-destructing photos
 - Sending text, photos, videos (MP4 and QuickTime, with their size and
   length), GIFs (as GIFs, which keep moving), files (file panel or drag and
   drop from Tracker) and stickers; several photos and videos at once go as

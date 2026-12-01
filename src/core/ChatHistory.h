@@ -26,9 +26,10 @@ struct Media {
 	bool spoiler = false;      // hidden until clicked
 	bool secret = false;       // self-destructing: hidden until opened
 	std::string emoji;         // stickers: shown when there's no image
-	// Animated stickers: the .tgs (Lottie) or .webm file that plays.
+	// Animated stickers: the .tgs (Lottie) or .webm file that plays; GIFs:
+	// their silent .mp4, which plays in the bubble.
 	int32_t animationFileId = 0;
-	enum { kStill = 0, kTgs = 1, kWebm = 2 };
+	enum { kStill = 0, kTgs = 1, kWebm = 2, kMp4 = 3 };
 	int32_t animationFormat = kStill;
 	bool bigEmoji = false;     // a message of one emoji, drawn large
 	int32_t duration = 0;      // videos and voice messages, seconds

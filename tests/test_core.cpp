@@ -29,6 +29,7 @@
 #include "../src/core/Presence.h"
 #include "../src/core/SendQueue.h"
 #include "../src/core/Stickers.h"
+#include "../src/core/Mp4.h"
 #include "../src/core/Webm.h"
 
 using namespace pp;
@@ -647,6 +648,9 @@ TestVideosAvatarsSending()
 	m = ParseMessage(message);
 	CHECK(m.media.kind == Media::kAnimation && m.media.fileId == 0);
 	CHECK(m.media.fullFileId == 22 && !m.media.minithumbnail.empty());
+	// The GIF itself plays in the bubble, like an animated sticker.
+	CHECK(m.media.animationFileId == 22 && m.media.animationFormat == Media::kMp4);
+	CHECK(VideoMedia(video, Media::kVideo, "video").animationFileId == 0);
 
 	json note = {{"duration", 9}, {"length", 384}, {"thumbnail",
 		{{"format", {{"@type", "thumbnailFormatJpeg"}}}, {"file", File(23)}}}, {"video", File(24)}};
@@ -2173,6 +2177,56 @@ TestLottie()
 }
 
 
+// GIFs as Telegram sends them: silent H.264 MP4 (tests/data/anim.mp4:
+// anim.gif through ffmpeg/libx264, 40 × 30, five frames at 5 fps, with
+// B-frames; clip.mp4: 320 × 240, 45 frames at 15 fps).
+static void
+TestMp4()
+{
+	auto read = [](const char* path) {
+		std::ifstream in(path, std::ios::binary);
+		std::stringstream data;
+		data << in.rdbuf();
+		return data.str();
+	};
+	std::string file = read("tests/data/anim.mp4");
+	Mp4Video video;
+	CHECK(ParseMp4(file, &video));
+	CHECK(video.codec == "avc1" && video.width == 40 && video.height == 30);
+	CHECK(video.samples.size() == 5 && video.duration == 1000);
+	bool ordered = true, inside = true;
+	for (size_t i = 0; i < video.samples.size(); i++) {
+		ordered = ordered && video.samples[i].time == (int64_t)i * 200;
+		inside = inside && video.samples[i].size > 0
+			&& video.samples[i].offset + video.samples[i].size <= file.size();
+	}
+	CHECK(ordered && inside);
+	// avcC starts with version 1; the first picture is length-prefixed.
+	CHECK(!video.config.empty() && video.config[0] == 1);
+	const Mp4Sample& first = video.samples[0];
+	uint32_t nal = (uint8_t)file[first.offset] << 24 | (uint8_t)file[first.offset + 1] << 16
+		| (uint8_t)file[first.offset + 2] << 8 | (uint8_t)file[first.offset + 3];
+	CHECK(nal > 0 && nal + 4 <= first.size);
+
+	Mp4Video clip;
+	CHECK(ParseMp4(read("tests/data/clip.mp4"), &clip));
+	CHECK(clip.width == 320 && clip.height == 240 && clip.samples.size() == 45);
+	CHECK(clip.duration == 3000);
+
+	// Cut short, garbage, or a WebM: not read.
+	CHECK(!ParseMp4(file.substr(0, file.size() / 2), &video));
+	CHECK(!ParseMp4("not an mp4 file", &video) && !ParseMp4("", &video));
+	CHECK(!ParseMp4(file.substr(0, 40), &video));
+	CHECK(!ParseMp4(read("tests/data/sticker.webm"), &video));
+	// A sample table pointing past the end isn't believed.
+	std::string broken = file;
+	size_t stco = broken.find("stco");
+	CHECK(stco != std::string::npos);
+	broken[stco + 12] = '\x7f';
+	CHECK(!ParseMp4(broken, &video));
+}
+
+
 // Video stickers: the WebM container's video track, its frames and their
 // alpha pictures (tests/data/sticker.webm: 64 × 64 VP9 with alpha, ten
 // frames at 10 fps, made with ffmpeg's test pattern).
@@ -2447,6 +2501,7 @@ main()
 	TestCompose();
 	TestLottie();
 	TestWebm();
+	TestMp4();
 	TestKinetic();
 	TestIgnoreList();
 	TestIgnoredInChatList();
