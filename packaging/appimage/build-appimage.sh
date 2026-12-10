@@ -135,11 +135,29 @@ done
 # Fonts the app asks for by name (haiku-app.env APPIMAGE_FONTS_EXTRA), from Cosmoe's fonts or
 # the build host's (e.g. Ubuntu's fonts-noto-core via APPIMAGE_APT_EXTRA). Missing = error.
 for f in ${APPIMAGE_FONTS_EXTRA:-}; do
-	src=$(find "$CROOT/share/fonts" /usr/share/fonts -name "$f.ttf" 2>/dev/null | head -1)
-	[ -n "$src" ] || { echo "build-appimage: font $f.ttf not found" >&2; exit 1; }
+	src=$(find "$CROOT/share/fonts" /usr/share/fonts \( -name "$f.ttf" -o -name "$f.otf" \) \
+		2>/dev/null | head -1)
+	[ -n "$src" ] || { echo "build-appimage: font $f (.ttf or .otf) not found" >&2; exit 1; }
 	cp "$src" "$APPDIR/usr/share/fonts/noto/"
 done
 cp packaging/appimage/fonts.conf "$APPDIR/etc/fonts/fonts.conf"
+# The AppImage's own look (haiku-app.env APPIMAGE_LOOK, a Power Theme theme.settings):
+# Hokku's default "fonts" and "appearance" settings, used while the user has chosen no
+# look of their own (AppRun sets COSMOE_DEFAULT_APPEARANCE). Its control look is Haiku's
+# Flat one, which Hokku builds.
+if [ -n "${APPIMAGE_LOOK:-}" ]; then
+	LOOK="$APPDIR/usr/share/cosmoe/default-appearance"
+	mkdir -p "$LOOK"
+	FLAT=$(cd "$APPDIR/usr/lib/addons" && ls -d control_look/FlatControlLook \
+		control_look/FlatControlLook.so 2>/dev/null | head -1)
+	[ -n "$FLAT" ] || { echo "build-appimage: Hokku has no FlatControlLook" >&2; exit 1; }
+	g++ -std=gnu++17 -O1 -Wall -Wno-multichar -I"$CROOT/include" \
+		$(for d in config os os/app os/interface os/storage os/support os/kernel; do \
+			printf -- '-I%s ' "$CROOT/include/$d"; done) \
+		packaging/appimage/make-look.cpp -o "$ROOT/obj/make-look" -L"$CROOT/lib" -lbe
+	LD_LIBRARY_PATH="$CROOT/lib" "$ROOT/obj/make-look" "$APPIMAGE_LOOK" "$LOOK" "$FLAT"
+	chmod 0644 "$LOOK"/*
+fi
 cp LICENSE "$DOC/LICENSE"
 cp "$WORK/src/License.md" "$DOC/COSMOE-LICENSE.md" 2>/dev/null \
 	|| curl -fsSL "https://raw.githubusercontent.com/$COSMOE_REPO/$COSMOE_TAG/License.md" \

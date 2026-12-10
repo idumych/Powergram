@@ -6,8 +6,12 @@
 #  - TRANSLATORS, the image translators to load. Cosmoe's default lookup
 #    misses the bundled ones on the very first run from a mounted AppImage
 #    (cosmoe#4), so name them directly. One path only: AddPaths() drops a
-#    character from all but the last entry.
+#    character from all but the last entry;
+#  - COSMOE_DEFAULT_APPEARANCE, the AppImage's own look (colours, fonts,
+#    controls) while the user has chosen none in Hokku.
 HERE=$(dirname "$(readlink -f "$0")")
 export FONTCONFIG_FILE="$HERE/etc/fonts/fonts.conf"
 export TRANSLATORS="$HERE/usr/lib/addons/Translators"
+[ ! -d "$HERE/usr/share/cosmoe/default-appearance" ] \
+	|| export COSMOE_DEFAULT_APPEARANCE="$HERE/usr/share/cosmoe/default-appearance"
 exec "$HERE/usr/bin/@APP_NAME@" "$@"
