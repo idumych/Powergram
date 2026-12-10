@@ -30,6 +30,7 @@
 #include "../src/core/SendQueue.h"
 #include "../src/core/Stickers.h"
 #include "../src/core/Mp4.h"
+#include "../src/core/Contrast.h"
 #include "../src/core/Webm.h"
 
 using namespace pp;
@@ -2177,6 +2178,38 @@ TestLottie()
 }
 
 
+// Highlight-coloured text (names, links) stays readable on any theme.
+static void
+TestContrast()
+{
+	using pp::Rgb;
+	Rgb white = {255, 255, 255}, black = {0, 0, 0};
+	CHECK(std::fabs(pp::ContrastRatio(black, white) - 21) < 0.01);
+	CHECK(std::fabs(pp::ContrastRatio(white, white) - 1) < 0.01);
+	// Haiku's default highlight on white: unchanged. On the light grey of
+	// an incoming bubble (2.5:1): darkened a little, still blue.
+	Rgb blue = {102, 152, 203}, grey = {233, 233, 233};
+	Rgb got = pp::Readable(blue, white, black);
+	CHECK(got.r == 102 && got.g == 152 && got.b == 203);
+	got = pp::Readable(blue, grey, black);
+	CHECK(pp::ContrastRatio(got, grey) >= 3.0 && got.b > 150 && got.r < 102);
+	// A dark theme whose highlight is nearly its background: moved toward
+	// the light text colour until it reads, still bluish.
+	Rgb darkBg = {40, 44, 52}, darkHi = {60, 70, 90}, lightText = {220, 220, 220};
+	got = pp::Readable(darkHi, darkBg, lightText);
+	CHECK(pp::ContrastRatio(got, darkBg) >= 3.0);
+	CHECK(got.b > got.r);
+	// A theme whose text colour is unreadable too: black or white.
+	Rgb mid = {128, 128, 128};
+	got = pp::Readable(mid, mid, mid);
+	CHECK(pp::ContrastRatio(got, mid) >= 3.0);
+	// White on a pale highlight badge turns dark.
+	Rgb pale = {200, 220, 255};
+	got = pp::Readable(white, pale, white);
+	CHECK(pp::ContrastRatio(got, pale) >= 3.0);
+}
+
+
 // GIFs as Telegram sends them: silent H.264 MP4 (tests/data/anim.mp4:
 // anim.gif through ffmpeg/libx264, 40 × 30, five frames at 5 fps, with
 // B-frames; clip.mp4: 320 × 240, 45 frames at 15 fps).
@@ -2502,6 +2535,7 @@ main()
 	TestLottie();
 	TestWebm();
 	TestMp4();
+	TestContrast();
 	TestKinetic();
 	TestIgnoreList();
 	TestIgnoredInChatList();

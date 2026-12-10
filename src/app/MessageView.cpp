@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MessageView.h"
+#include "Colors.h"
 
 #include <Bitmap.h>
 #include <File.h>
@@ -1622,7 +1623,7 @@ MessageView::_DrawText(const MessageRow& row, const Layout& l, float x, float li
 				SetHighColor(mix_color(fill, fg, 140));
 				FillRoundRect(box, 3, 3);
 			} else {
-				rgb_color color = (st & pp::kLink) ? accent
+				rgb_color color = (st & pp::kLink) ? ReadableColor(accent, background, fg)
 					: (st & pp::kQuote) ? mix_color(fg, fill, 60) : fg;
 				SetHighColor(color);
 				SetLowColor(background);
@@ -1875,16 +1876,18 @@ MessageView::Draw(BRect updateRect)
 		float x = l.bubble.left + pad;
 		float inner = l.bubble.Width() - 2 * pad;
 		rgb_color accent = ui_color(B_CONTROL_HIGHLIGHT_COLOR);
+		// Names in the highlight colour, unless the theme makes it unreadable here.
+		rgb_color accentText = ReadableColor(accent, fill, fg);
 		if (!row.sender.IsEmpty()) {
 			SetFont((&fBold));
-			SetHighColor(accent);
+			SetHighColor(accentText);
 			DrawString(row.sender.String(), BPoint(x, l.bubble.top + pad + fh.ascent));
 			SetFont((&fPlain));
 		}
 		if (!row.forward.IsEmpty() && !row.service) {
 			BString label(row.forward);
 			(&fPlain)->TruncateString(&label, B_TRUNCATE_END, inner);
-			SetHighColor(accent);
+			SetHighColor(accentText);
 			DrawString(label.String(), BPoint(x, l.forwardTop + fh.ascent));
 		}
 		if ((!row.replyText.IsEmpty() || !row.replySender.IsEmpty()) && !row.service) {
@@ -1896,6 +1899,7 @@ MessageView::Draw(BRect updateRect)
 			BString who(row.replySender);
 			(&fBold)->TruncateString(&who, B_TRUNCATE_END, inner - (rx - x));
 			SetFont((&fBold));
+			SetHighColor(accentText);
 			DrawString(who.String(), BPoint(rx, l.replyTop + fh.ascent));
 			SetFont((&fPlain));
 			BString what(row.replyText);
@@ -1936,7 +1940,7 @@ MessageView::Draw(BRect updateRect)
 				label << " " << r.count;
 				SetFont(&pillFont);
 				SetLowColor(pillFill);
-				SetHighColor(r.chosen ? make_color(255, 255, 255) : fg);
+				SetHighColor(r.chosen ? TextOn(pillFill) : fg);
 				DrawString(label.String(), BPoint(pill.left + pill.Height() / 2,
 					pill.top + (pill.Height() + pfh.ascent - pfh.descent) / 2));
 				SetFont((&fPlain));
@@ -1984,7 +1988,7 @@ MessageView::Draw(BRect updateRect)
 			BRect pill(c.x - w / 2, circle.top - h / 2, c.x + w / 2, circle.top + h / 2);
 			SetHighColor(ui_color(B_CONTROL_HIGHLIGHT_COLOR));
 			FillRoundRect(pill, h / 2, h / 2);
-			SetHighColor(255, 255, 255);
+			SetHighColor(TextOn(ui_color(B_CONTROL_HIGHLIGHT_COLOR)));
 			SetLowColor(ui_color(B_CONTROL_HIGHLIGHT_COLOR));
 			SetFont((&fPlain));
 			DrawString(badge.String(), BPoint(c.x - (&fPlain)->StringWidth(badge.String()) / 2,
@@ -2020,7 +2024,7 @@ MessageView::Draw(BRect updateRect)
 		BRect pill(c.x - w / 2, circle.top - h / 2, c.x + w / 2, circle.top + h / 2);
 		SetHighColor(ui_color(B_CONTROL_HIGHLIGHT_COLOR));
 		FillRoundRect(pill, h / 2, h / 2);
-		SetHighColor(255, 255, 255);
+		SetHighColor(TextOn(ui_color(B_CONTROL_HIGHLIGHT_COLOR)));
 		SetLowColor(ui_color(B_CONTROL_HIGHLIGHT_COLOR));
 		SetFont(&fPlain);
 		DrawString(badge.String(), BPoint(c.x - fPlain.StringWidth(badge.String()) / 2,

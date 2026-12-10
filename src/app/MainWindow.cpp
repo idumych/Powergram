@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "MainWindow.h"
+#include "Colors.h"
 
 #include <Alert.h>
 #include <Application.h>
@@ -308,7 +309,7 @@ public:
 				pill.left = pill.right - h;
 			owner->SetHighColor(accent);
 			owner->FillRoundRect(pill, h / 2, h / 2);
-			owner->SetHighColor(255, 255, 255);
+			owner->SetHighColor(TextOn(accent));
 			owner->SetLowColor(accent);
 			owner->DrawString(badge, BPoint(pill.left + (w - plain.StringWidth(badge)) / 2,
 				pill.top + (h + fh.ascent - fh.descent) / 2));
@@ -344,7 +345,8 @@ public:
 		}
 		plain.TruncateString(&text, B_TRUNCATE_END, textRight - left - draftLabel);
 		owner->SetFont(&plain);
-		owner->SetHighColor(fTyping.IsEmpty() ? dim : ui_color(B_CONTROL_HIGHLIGHT_COLOR));
+		owner->SetHighColor(fTyping.IsEmpty() ? dim
+			: ReadableColor(ui_color(B_CONTROL_HIGHLIGHT_COLOR), bg, fg));
 		owner->DrawString(text, BPoint(left + draftLabel, mid + 3 + fh.ascent));
 	}
 
@@ -1740,7 +1742,8 @@ MainWindow::MessageReceived(BMessage* message)
 				fSubtitle->SetText(notice[0] != '\0' ? notice
 					: message->GetString("status", ""));
 				if (message->GetBool("active", false) && notice[0] == '\0')
-					fSubtitle->SetHighUIColor(B_CONTROL_HIGHLIGHT_COLOR);
+					fSubtitle->SetHighColor(ReadableColor(ui_color(B_CONTROL_HIGHLIGHT_COLOR),
+						ui_color(B_PANEL_BACKGROUND_COLOR), ui_color(B_PANEL_TEXT_COLOR)));
 				else
 					fSubtitle->SetHighUIColor(B_PANEL_TEXT_COLOR, B_DARKEN_2_TINT);
 				_SetCanJoin(message->GetBool("can_join", false));
