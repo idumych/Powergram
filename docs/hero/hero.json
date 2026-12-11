@@ -1,0 +1,14 @@
+{
+  "name": "Powergram",
+  "title": ["Telegram,", "native on Haiku."],
+  "subtitle": ["A Telegram client for Haiku and Renku OS after", "Paper Plane, built on TDLib with the Haiku API."],
+  "chips": [["Renku OS", ".hpkg"], ["Haiku", ".hpkg"], ["VitruvianOS", ".deb"], ["Linux", "AppImage"]],
+  "footer": "TDLib  ·  stickers and voice  ·  secret chats",
+  "style": "beos",
+  "cards": [
+    {"path": "../screenshots/haiku-media.png", "caption": "Photos and round videos", "crop": [395, 0, 981, 701], "x": 590, "y": 46, "width": 240, "angle": 3},
+    {"path": "../screenshots/linux-emoji.png", "caption": "Powergram · Linux", "crop": [0, 22, 984, 728], "x": 925, "y": 28, "width": 330, "angle": -4},
+    {"path": "../screenshots/haiku-poll.png", "caption": "New poll", "crop": [0, 22, 314, 330], "x": 605, "y": 370, "width": 200, "angle": -3},
+    {"path": "../screenshots/haiku-group.png", "caption": "Powergram · Haiku", "x": 800, "y": 225, "width": 420, "angle": 1}
+  ]
+}

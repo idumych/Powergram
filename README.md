@@ -1,5 +1,7 @@
 # Powergram
 
+![Powergram: Telegram, native on Haiku. Screenshots of a chat with photos and a round video, Powergram on Linux, the new poll window and a group chat on Haiku, all with made-up chats](docs/hero.png)
+
 A Telegram client for [Haiku](https://www.haiku-os.org) and
 [Renku OS](https://github.com/RenkuOS/Source), written with the native Haiku
 API after the GNOME app [Paper Plane](https://github.com/paper-plane-developers/paper-plane).
