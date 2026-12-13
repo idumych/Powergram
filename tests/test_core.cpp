@@ -652,6 +652,20 @@ TestVideosAvatarsSending()
 	// The GIF itself plays in the bubble, like an animated sticker.
 	CHECK(m.media.animationFileId == 22 && m.media.animationFormat == Media::kMp4);
 	CHECK(VideoMedia(video, Media::kVideo, "video").animationFileId == 0);
+	// How big the file to open is, so automatic downloads can skip the big
+	// ones; TDLib's guess will do until it knows.
+	json big = video;
+	big["video"]["size"] = 5000;
+	CHECK(VideoMedia(big, Media::kVideo, "video").fileSize == 5000);
+	big["video"]["size"] = 0;
+	big["video"]["expected_size"] = 4000;
+	CHECK(VideoMedia(big, Media::kVideo, "video").fileSize == 4000);
+	CHECK(VideoMedia(video, Media::kVideo, "video").fileSize == 0);  // not known yet
+	json sized = {{"sizes", json::array({
+		{{"type", "m"}, {"width", 320}, {"height", 240}, {"photo", File(1)}},
+		{{"type", "y"}, {"width", 1280}, {"height", 960}, {"photo", File(2)}}})}};
+	sized["sizes"][1]["photo"]["size"] = 7000;
+	CHECK(PhotoMedia(sized).fileSize == 7000);  // the one the viewer opens
 
 	json note = {{"duration", 9}, {"length", 384}, {"thumbnail",
 		{{"format", {{"@type", "thumbnailFormatJpeg"}}}, {"file", File(23)}}}, {"video", File(24)}};

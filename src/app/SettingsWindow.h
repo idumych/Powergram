@@ -24,14 +24,21 @@ struct AppSettings {
 	bool mediaInApp = false;
 	// Scrolling by dragging with a finger: DragScrollMode (TouchScroll.h).
 	int32 dragScroll = 0;
+	// Videos, files and voice messages in the open chat fetched without
+	// being clicked: an index into kAutoDownload (0: never).
+	int32 autoDownload = 0;
 
 	bool operator==(const AppSettings& o) const
 	{
 		return notifications == o.notifications && previews == o.previews
 			&& sound == o.sound && textSize == o.textSize && deskbar == o.deskbar
 			&& deskbarStay == o.deskbarStay
-			&& mediaInApp == o.mediaInApp && dragScroll == o.dragScroll;
+			&& mediaInApp == o.mediaInApp && dragScroll == o.dragScroll
+			&& autoDownload == o.autoDownload;
 	}
+	// Whether a file that big is fetched unasked; a file of unknown size
+	// only when there's no limit.
+	bool AutoDownloads(int64 fileSize) const;
 	void ToMessage(BMessage* message) const;
 	static AppSettings FromMessage(const BMessage* message);
 	static float Scale(int32 textSize) { return textSize == 0 ? 0.9f : textSize == 2 ? 1.2f : 1.0f; }
@@ -59,6 +66,7 @@ private:
 	BMenuField* fTextSize;
 	BMenuField* fMediaOpen;
 	BMenuField* fDragScroll;
+	BMenuField* fAutoDownload;
 	BButton* fRevertButton;
 	BButton* fDefaultsButton;
 };

@@ -1155,6 +1155,11 @@ App::_SendHistory()
 			int32 file = media.fullFileId != 0 ? media.fullFileId : media.fileId;
 			fHistoryFiles.insert({media.fileId, media.animationFileId, file});
 			std::string path = fFiles.Path(file);
+			// Settings can fetch the whole video, file or voice message
+			// too, behind the thumbnails and only up to the size set.
+			if (path.empty() && file != media.fileId && !media.secret
+				&& fPrefs.AutoDownloads(media.fileSize))
+				fFiles.Want(file, 1);
 			r.fileName = media.fileName.c_str();
 			if (r.fileName.IsEmpty() && !path.empty())
 				r.fileName = BPath(path.c_str()).Leaf();
@@ -2706,6 +2711,7 @@ App::MessageReceived(BMessage* message)
 			fSettings.Save();
 			fMain->PostMessage(message);  // the text size
 			_UpdateDeskbar();
+			_FlushHistory();  // automatic downloads, if they were just turned on
 			break;
 
 		case kMsgDeskbarHello:

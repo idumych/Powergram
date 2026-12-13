@@ -68,7 +68,10 @@ made-up data so far.
   logged in to your account, any of which you can log out
 - Settings: notifications, message text in notifications, sounds (chosen in
   the Sounds preferences: "Powergram new message", "Powergram private
-  message" and "Powergram name mentioned"), text size, and where photos and videos open
+  message" and "Powergram name mentioned"), text size, where photos and
+  videos open, and whether media downloads by itself (Settings > Download
+  media automatically: videos, files and voice messages in the chat you're
+  reading are fetched before you click them, up to the size you choose)
 - Touch screens: drag the chat list, chats, pickers and other lists with a
   finger, as on a phone: they keep moving after a flick and stretch at the
   ends (Settings > Scroll by dragging also offers it for the mouse); a tap

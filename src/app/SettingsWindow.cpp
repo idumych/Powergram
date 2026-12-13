@@ -9,6 +9,8 @@
 #include <PopUpMenu.h>
 #include <StringView.h>
 
+#include <cstdint>
+
 #include "Messages.h"
 
 namespace {
@@ -25,8 +27,23 @@ const char* kMediaOpen[] = {"In their own apps (ShowImage, MediaPlayer)", "In Po
 // The "Scroll by dragging" choices, in DragScrollMode order.
 const char* kDragScroll[] = {"With a touch screen", "With a touch screen or the mouse",
 	"Never"};
+// The "Download media automatically" choices and the largest file each
+// one fetches unasked, in AppSettings::autoDownload order.
+const char* kAutoDownload[] = {"Never", "Up to 10 MB", "Up to 100 MB", "Any size"};
+const int64 kAutoLimits[] = {0, 10 * 1024 * 1024, 100 * 1024 * 1024, INT64_MAX};
+const int32 kAutoDownloadCount = 4;
 
 } // namespace
+
+
+bool
+AppSettings::AutoDownloads(int64 fileSize) const
+{
+	if (autoDownload <= 0 || autoDownload >= kAutoDownloadCount)
+		return false;
+	int64 limit = kAutoLimits[autoDownload];
+	return fileSize > 0 ? fileSize <= limit : limit == INT64_MAX;
+}
 
 
 void
@@ -40,6 +57,7 @@ AppSettings::ToMessage(BMessage* message) const
 	message->AddBool("deskbar_stay", deskbarStay);
 	message->AddBool("media_in_app", mediaInApp);
 	message->AddInt32("drag_scroll", dragScroll);
+	message->AddInt32("auto_download", autoDownload);
 }
 
 
@@ -55,6 +73,7 @@ AppSettings::FromMessage(const BMessage* message)
 	s.deskbarStay = message->GetBool("deskbar_stay", true);
 	s.mediaInApp = message->GetBool("media_in_app", false);
 	s.dragScroll = message->GetInt32("drag_scroll", 0);
+	s.autoDownload = message->GetInt32("auto_download", 0);
 	return s;
 }
 
@@ -91,6 +110,13 @@ SettingsWindow::SettingsWindow(BMessenger app, const AppSettings& current)
 	fDragScroll = new BMenuField("drag scroll", "Scroll by dragging:", dragScroll);
 	fDragScroll->SetToolTip("Drag lists and chats with a finger, as on a phone; a tap "
 		"still clicks");
+	BPopUpMenu* autoDownload = new BPopUpMenu("auto download");
+	for (int32 i = 0; i < kAutoDownloadCount; i++)
+		autoDownload->AddItem(new BMenuItem(kAutoDownload[i], new BMessage(kMsgChanged)));
+	fAutoDownload = new BMenuField("auto download", "Download media automatically:",
+		autoDownload);
+	fAutoDownload->SetToolTip("Fetch the videos, files and voice messages in the chat "
+		"you're reading before you click them");
 	BStringView* soundHint = new BStringView("sound hint",
 		"The sounds are chosen in the Sounds preferences.");
 	soundHint->SetHighUIColor(B_PANEL_TEXT_COLOR, B_DARKEN_2_TINT);
@@ -118,6 +144,7 @@ SettingsWindow::SettingsWindow(BMessenger app, const AppSettings& current)
 			.AddMenuField(fTextSize, 0, 0)
 			.AddMenuField(fMediaOpen, 0, 1)
 			.AddMenuField(fDragScroll, 0, 2)
+			.AddMenuField(fAutoDownload, 0, 3)
 		.End()
 		.AddGroup(B_HORIZONTAL)
 			.Add(fDefaultsButton)
@@ -149,6 +176,8 @@ SettingsWindow::_Show(const AppSettings& s)
 		item->SetMarked(true);
 	if (BMenuItem* item = fDragScroll->Menu()->ItemAt(s.dragScroll))
 		item->SetMarked(true);
+	if (BMenuItem* item = fAutoDownload->Menu()->ItemAt(s.autoDownload))
+		item->SetMarked(true);
 	fRevertButton->SetEnabled(!(s == fRevert));
 	fDefaultsButton->SetEnabled(!(s == AppSettings()));
 }
@@ -169,6 +198,8 @@ SettingsWindow::_Read() const
 	s.mediaInApp = marked != nullptr && fMediaOpen->Menu()->IndexOf(marked) == 1;
 	marked = fDragScroll->Menu()->FindMarked();
 	s.dragScroll = marked != nullptr ? fDragScroll->Menu()->IndexOf(marked) : 0;
+	marked = fAutoDownload->Menu()->FindMarked();
+	s.autoDownload = marked != nullptr ? fAutoDownload->Menu()->IndexOf(marked) : 0;
 	return s;
 }
 

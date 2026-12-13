@@ -35,6 +35,15 @@ DecodeBase64(const std::string& text)
 }
 
 
+// How big a file is, or how big TDLib expects it to be.
+int64_t
+FileSize(const json& file)
+{
+	int64_t size = Int(file, "size");
+	return size != 0 ? size : Int(file, "expected_size");
+}
+
+
 Media
 PhotoMedia(const json& photo, int maxSide)
 {
@@ -66,8 +75,10 @@ PhotoMedia(const json& photo, int maxSide)
 		media.width = (int32_t)Int(*best, "width");
 		media.height = (int32_t)Int(*best, "height");
 	}
-	if (largest != nullptr)
+	if (largest != nullptr) {
 		media.fullFileId = (int32_t)Int(Field(*largest, "photo"), "id");
+		media.fileSize = FileSize(Field(*largest, "photo"));
+	}
 	return media;
 }
 
@@ -133,6 +144,7 @@ VideoMedia(const json& video, Media::Kind kind, const char* fileField)
 		media.height = (int32_t)Int(mini, "height");
 	}
 	media.fullFileId = (int32_t)Int(Field(video, fileField), "id");
+	media.fileSize = FileSize(Field(video, fileField));
 	if (kind == Media::kAnimation) {
 		media.animationFileId = media.fullFileId;
 		media.animationFormat = Media::kMp4;
@@ -166,6 +178,7 @@ VoiceMedia(const json& voiceNote)
 	// TDLib's JSON gives bytes as base64.
 	media.waveform = UnpackWaveform(DecodeBase64(Str(voiceNote, "waveform")));
 	media.fullFileId = (int32_t)Int(Field(voiceNote, "voice"), "id");
+	media.fileSize = FileSize(Field(voiceNote, "voice"));
 	return media;
 }
 
@@ -242,9 +255,7 @@ DocumentMedia(const json& document)
 	media.fullFileId = (int32_t)Int(file, "id");
 	media.fileName = Str(document, "file_name");
 	media.mimeType = Str(document, "mime_type");
-	media.fileSize = Int(file, "size");
-	if (media.fileSize == 0)
-		media.fileSize = Int(file, "expected_size");
+	media.fileSize = FileSize(file);
 	if (media.fileName.empty())
 		media.fileName = "File";
 	return media;
@@ -260,9 +271,7 @@ AudioMedia(const json& audio)
 	media.fullFileId = (int32_t)Int(file, "id");
 	media.fileName = Str(audio, "file_name");
 	media.mimeType = Str(audio, "mime_type");
-	media.fileSize = Int(file, "size");
-	if (media.fileSize == 0)
-		media.fileSize = Int(file, "expected_size");
+	media.fileSize = FileSize(file);
 	media.duration = (int32_t)Int(audio, "duration");
 	// "Performer – Title" reads better than "track01.mp3"; the file is
 	// still saved under its own name.
