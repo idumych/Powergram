@@ -1,0 +1,89 @@
+name: hpkg-arm64
+
+# The Renku OS arm64 package, cross-built on Linux: the cross toolchain and a
+# sysroot from Renku's arm64 packages (tools/haiku-arm64/make-sysroot.sh), then
+# zlib, OpenSSL and TDLib cross-built statically (build-deps.sh), then the
+# .hpkg itself. Run it by hand before a release
+# (gh workflow run hpkg-arm64.yml --ref <branch>) and test the artifact on
+# Renku arm64 in QEMU before it ships; it is never attached to a release here.
+#
+# The toolchain and the libraries are cached: a first run takes about an hour,
+# later ones minutes. TDLib's compile is the memory-hungry part, so it runs
+# with two jobs (taskset) — four cc1plus processes do not fit in a runner.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hpkg-arm64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: App settings
+        id: app
+        run: |
+          . ./haiku-app.env
+          echo "file=$APP_CMD-$VERSION-$REVISION-arm64.hpkg" >> "$GITHUB_OUTPUT"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git curl file flex bison \
+            texinfo gawk autoconf automake libtool pkg-config python3 \
+            zlib1g-dev libzstd-dev zstd cmake gperf nasm
+
+      # Restored and saved separately, so a failure in a later step keeps them.
+      - name: Restore cross toolchain and sysroot
+        id: sysroot
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/haiku-arm64
+          key: haiku-arm64-sysroot-${{ hashFiles('tools/haiku-arm64/make-sysroot.sh') }}-ubuntu-24.04
+
+      - name: Cross toolchain and sysroot
+        run: sh tools/haiku-arm64/make-sysroot.sh ~/.cache/haiku-arm64
+
+      - name: Save cross toolchain and sysroot
+        if: ${{ !cancelled() && steps.sysroot.outputs.cache-hit != 'true' && hashFiles('~/.cache/haiku-arm64/env.sh') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/haiku-arm64
+          key: ${{ steps.sysroot.outputs.cache-primary-key }}
+
+      - name: Restore cross-built libraries
+        id: deps
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/haiku-arm64/deps
+          key: haiku-arm64-deps-${{ hashFiles('tools/haiku-arm64/build-deps.sh') }}-ubuntu-24.04
+
+      - name: Cross-build zlib, OpenSSL and TDLib
+        run: |
+          . ~/.cache/haiku-arm64/env.sh
+          # Two jobs: TDLib's biggest translation units need ~3 GB each, and
+          # four at once filled the runner's memory (the compiler was killed).
+          taskset -c 0-1 sh tools/haiku-arm64/build-deps.sh
+
+      - name: Save cross-built libraries
+        if: ${{ !cancelled() && steps.deps.outputs.cache-hit != 'true' && hashFiles('~/.cache/haiku-arm64/deps/lib/libtdcore.a') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/haiku-arm64/deps
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+
+      - name: Build the package
+        run: |
+          . ~/.cache/haiku-arm64/env.sh
+          sh packaging/build-hpkg-arm64.sh
+          ls -l ${{ steps.app.outputs.file }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hpkg-arm64
+          path: ${{ steps.app.outputs.file }}
+          if-no-files-found: error
