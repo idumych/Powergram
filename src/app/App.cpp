@@ -79,6 +79,10 @@ extern "C" BView* instantiate_deskbar_item(float maxWidth, float maxHeight);
 using pp::AuthStep;
 using pp::json;
 
+// How long TDLib may take to report where the login stands before the login
+// window opens anyway and says so. Generous: an emulated machine is slow.
+static const bigtime_t kAuthTimeout = 20000000;
+
 // A photo, video or file asked to open, while it downloads.
 struct OpenRequest {
 	int32_t file = 0;
@@ -397,6 +401,10 @@ App::ReadyToRun()
 			B_STOP_ALERT))->Go();
 		Quit();
 	}
+	// Both windows stay hidden until TDLib says where the login stands, so
+	// if it never answers there is nothing on screen at all to say so.
+	BMessage timeout(kMsgAuthTimeout);
+	BMessageRunner::StartSending(BMessenger(this), &timeout, kAuthTimeout, 1);
 }
 
 
@@ -2450,6 +2458,23 @@ App::MessageReceived(BMessage* message)
 			}
 			break;
 		}
+
+		case kMsgAuthTimeout:
+			// Still nothing from TDLib: show the login window with the reason
+			// instead of leaving an empty screen. A later update clears it.
+			if (fAuth != nullptr && fAuth->State().step == AuthStep::Starting) {
+				BMessage error(kMsgAuthError);
+				error.AddString("text", "Telegram's library hasn't answered yet. "
+					"Powergram keeps waiting; if this stays, there may be no room "
+					"left on this disk for its data.");
+				fLogin->PostMessage(&error);
+				if (fLogin->Lock()) {
+					if (fLogin->IsHidden())
+						fLogin->Show();
+					fLogin->Unlock();
+				}
+			}
+			break;
 
 		case kMsgFlushChats:
 			_FlushChats();

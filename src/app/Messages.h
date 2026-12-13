@@ -46,6 +46,8 @@ enum {
 	kMsgAuthState = 'aust',
 	// app → login window: "text"
 	kMsgAuthError = 'auer',
+	// app → itself: TDLib has had long enough to say something
+	kMsgAuthTimeout = 'autm',
 
 	// login window → app
 	kMsgSubmitApiKey = 'sapi',   // "api_id" (int32), "api_hash"
