@@ -13,7 +13,7 @@ the open chat on the right.
 From [Releases](https://github.com/idumych/Powergram/releases):
 
 - Haiku and Renku OS (x86_64): `pkgman install ./powergram-0.2.19-1-x86_64.hpkg`
-  (an arm64 package is there too, for Renku OS arm64)
+  (Renku OS arm64 has its own release: `powergram-0.2.19-2-arm64.hpkg`)
 - Linux (x86_64 or aarch64, glibc 2.39 or newer, X11 or Wayland):
   `chmod +x Powergram-0.2.19-x86_64.AppImage && ./Powergram-0.2.19-x86_64.AppImage`
   (`-aarch64` on ARM)
@@ -198,7 +198,7 @@ The same window on Linux (X11), with the emoji picker in Noto Color Emoji.
 | Platform | State |
 |---|---|
 | Renku OS / Haiku R1/beta6, x86_64 | Builds and runs |
-| Renku OS arm64 | Preview, not yet tested on Renku arm64: built against Renku's arm64 packages, now with voice messages, videos and pictures (Renku arm64 has the Media Kit; Opus, libogg and the translators come from its repositories). Up to 0.2.12 the arm64 package was built for Haiku's arm64 nightlies, without them |
+| Renku OS arm64 | Preview, released on its own. The 0.2.19-1 build installed and ran on Renku arm64 but never drew its window there, so it was withdrawn and rebuilt as 0.2.19-2, which says what went wrong instead of showing nothing. Built against Renku's arm64 packages, with voice messages, videos and pictures (Opus, libogg and the translators come from its repositories) |
 | Linux, x86_64 and aarch64 (AppImage, built with Hokku) | Preview: the login, the main window and the pickers run under X11 here, and CI starts both AppImages under X11 and Wayland. Not yet used with a real account. Voice messages and videos open in the desktop's player |
 
 ## Building
