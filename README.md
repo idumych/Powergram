@@ -198,7 +198,7 @@ The same window on Linux (X11), with the emoji picker in Noto Color Emoji.
 | Platform | State |
 |---|---|
 | Renku OS / Haiku R1/beta6, x86_64 | Builds and runs |
-| Renku OS arm64 | Preview, released on its own. The 0.2.19-1 build installed and ran on Renku arm64 but never drew its window there, so it was withdrawn and rebuilt as 0.2.19-2, which says what went wrong instead of showing nothing. Built against Renku's arm64 packages, with voice messages, videos and pictures (Opus, libogg and the translators come from its repositories) |
+| Renku OS arm64 | Preview, released on its own as 0.2.19-2. Tested on Renku arm64 installed onto a 20 GiB disk in an emulated machine, not on real hardware: installing, the API key page, my.telegram.org opening in WebPositive, a Paper Plane settings folder moving over, a made-up key reaching Telegram and being rejected, and quitting. Built against Renku's arm64 packages, with voice messages, videos and pictures (Opus, libogg and the translators come from its repositories); no emoji font for arm64 yet |
 | Linux, x86_64 and aarch64 (AppImage, built with Hokku) | Preview: the login, the main window and the pickers run under X11 here, and CI starts both AppImages under X11 and Wayland. Not yet used with a real account. Voice messages and videos open in the desktop's player |
 
 ## Building
