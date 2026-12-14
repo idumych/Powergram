@@ -6,18 +6,17 @@
 #
 # TDLib is linked in statically (packaging/appimage/build-tdlib.sh builds it).
 #
-# Needs VitruvianOS headers and libraries (pkg-config vos, /system/develop/
-# headers, or a link-time SDK's env.sh), rc, xres, resattr, tar with xattr
-# support and dpkg-deb.
+# Needs VitruvianOS headers and libraries (pkg-config vos from vos-dev, or
+# tools/vos-sdk's env.sh), rc, xres, resattr, tar with xattr support and dpkg-deb.
 set -eu
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 . ./haiku-app.env
 
 ARCH=$(dpkg --print-architecture 2>/dev/null || echo amd64)
-# Built against VitruvianOS 0.6.x. The Haiku API is C++ and V\OS is pre-1.0,
-# so class layouts may change in 0.7: require a rebuild then.
-VOS_DEPENDS="vos (>= 0.6.2), vos (<< 0.7~)"
+# Built against VitruvianOS 0.7.0. The Haiku API is C++ and V\OS is pre-1.0,
+# so class layouts may change in 0.8: require a rebuild then.
+VOS_DEPENDS="vos (>= 0.7.0), vos (<< 0.8~)"
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}"
 
 BUILD="$ROOT/obj/deb"

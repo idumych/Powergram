@@ -1,9 +1,9 @@
 name: deb
 
 # A VitruvianOS (V\OS) build, on request only: the .debs for amd64 and arm64, each built
-# natively in a Debian trixie container (V\OS 0.6's userland, glibc 2.41) on GitHub's
-# ubuntu-24.04 / ubuntu-24.04-arm runners, against the link-time V\OS SDK from
-# tools/vos-sdk/ (cached per architecture). It never runs on a tag: V\OS isn't one of the
+# natively in a Debian trixie container (V\OS 0.7's userland, glibc 2.41) on GitHub's
+# ubuntu-24.04 / ubuntu-24.04-arm runners, against the link-time SDK that
+# tools/vos-sdk/make-sdk.sh unpacks from V\OS's own debs. It never runs on a tag: V\OS isn't one of the
 # regular release platforms, so a tested .deb is attached to a release by hand.
 on:
   workflow_dispatch:
@@ -27,15 +27,8 @@ jobs:
       - name: Install build dependencies
         run: |
           apt-get update
-          # VitruvianOS's own build deps (its ccpp-arm64.yml), minus image tooling and the
-          # kits the link-only patch leaves out; plus packaging tools.
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates git curl file python3 attr dpkg-dev \
-            cmake ninja-build build-essential bison flex libfl-dev m4 pkg-config \
-            zlib1g-dev libicu-dev libfreetype6-dev libpng-dev libjpeg-dev libgif-dev \
-            libtiff-dev libwebp-dev libicns-dev libopenexr-dev libdrm-dev libinput-dev \
-            libevdev-dev libseat-dev libelf-dev libncurses-dev libpam0g-dev libglib2.0-dev \
-            libudev-dev libsystemd-dev libblkid-dev libxkbcommon-dev
+            ca-certificates git curl file attr dpkg-dev build-essential pkg-config
 
       - uses: actions/checkout@v4
 
@@ -48,25 +41,10 @@ jobs:
           EXTRA="$DEB_APT_EXTRA"
           if [ -n "$EXTRA" ]; then DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $EXTRA; fi
 
-      # Restored and saved separately, so a failure in a later step keeps them.
-      - name: Restore V\OS SDK
-        id: sdk
-        uses: actions/cache/restore@v4
-        with:
-          path: /opt/vos-sdk
-          key: vos-sdk-0.6.2-${{ matrix.arch }}-${{ hashFiles('tools/vos-sdk/*') }}-debian-trixie
-
-      - name: Build V\OS SDK
-        if: steps.sdk.outputs.cache-hit != 'true'
+      - name: V\OS SDK
         run: sh tools/vos-sdk/make-sdk.sh /opt/vos-sdk
 
-      - name: Save V\OS SDK
-        if: steps.sdk.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: /opt/vos-sdk
-          key: ${{ steps.sdk.outputs.cache-primary-key }}
-
+      # Restored and saved separately, so a failure in a later step keeps it.
       - name: TDLib revision
         id: td
         run: echo "rev=$(sed -n 's/^TD_REV=//p' packaging/appimage/build-tdlib.sh)" >> "$GITHUB_OUTPUT"
