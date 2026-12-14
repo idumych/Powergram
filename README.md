@@ -2,18 +2,21 @@
 
 ![Powergram: Telegram, native on Haiku. Screenshots of a chat with photos and a round video, Powergram on Linux, the new poll window and a group chat on Haiku, all with made-up chats](docs/hero.png)
 
-A Telegram client for [Haiku](https://www.haiku-os.org) and
-[Renku OS](https://github.com/RenkuOS/Source), written with the native Haiku
-API after the GNOME app [Paper Plane](https://github.com/paper-plane-developers/paper-plane).
+A Telegram client for [Haiku](https://www.haiku-os.org),
+[Renku OS](https://github.com/RenkuOS/Source) and
+[VitruvianOS](https://v-os.dev) (a BeOS-like OS based on Linux), written with
+the native Haiku API after the GNOME app [Paper Plane](https://github.com/paper-plane-developers/paper-plane).
 It talks to Telegram through [TDLib](https://github.com/tdlib/td), Telegram's
 own client library, and keeps Paper Plane's layout: the chat list on the left,
 the open chat on the right.
 
-**Preview.** Version 0.2.19 is a preview for Haiku, Renku OS and Linux.
+**Preview.** Version 0.2.19 is a preview for Haiku, Renku OS, VitruvianOS and Linux.
 From [Releases](https://github.com/idumych/Powergram/releases):
 
 - Haiku and Renku OS (x86_64): `pkgman install ./powergram-0.2.19-1-x86_64.hpkg`
   (Renku OS arm64 has its own release: `powergram-0.2.19-2-arm64.hpkg`)
+- VitruvianOS 0.7 (amd64): `sudo apt install ./powergram_0.2.19-2_amd64.deb`
+  (VitruvianOS 0.6: `powergram_0.2.19-1_amd64.deb`, or `_arm64.deb`)
 - Linux (x86_64 or aarch64, glibc 2.39 or newer, X11 or Wayland):
   `chmod +x Powergram-0.2.19-x86_64.AppImage && ./Powergram-0.2.19-x86_64.AppImage`
   (`-aarch64` on ARM)
@@ -199,6 +202,7 @@ The same window on Linux (X11), with the emoji picker in Noto Color Emoji.
 |---|---|
 | Renku OS / Haiku R1/beta6, x86_64 | Builds and runs |
 | Renku OS arm64 | Preview, released on its own as 0.2.19-2. Tested on Renku arm64 installed onto a 20 GiB disk in an emulated machine, not on real hardware: installing, the API key page, my.telegram.org opening in WebPositive, a Paper Plane settings folder moving over, a made-up key reaching Telegram and being rejected, and quitting. Built against Renku's arm64 packages, with voice messages, videos and pictures (Opus, libogg and the translators come from its repositories); no emoji font for arm64 yet |
+| VitruvianOS 0.7, amd64 (`.deb`) | Preview. Tested on VitruvianOS 0.7.0 installed onto a 20 GiB disk in a VM: installing with apt, the app signature, a Paper Plane settings folder moving over, the API key page, my.telegram.org opening in NetPlus, a made-up key reaching Telegram and being rejected, the Deskbar icon, and quitting. Voice messages open in the system's player and can't be recorded, and videos, video stickers and the sounds aren't available there. No 0.7 package for arm64 yet; the 0.6 packages (amd64, arm64) were built but not run |
 | Linux, x86_64 and aarch64 (AppImage, built with Hokku) | Preview: the login, the main window and the pickers run under X11 here, and CI starts both AppImages under X11 and Wayland. Not yet used with a real account. Voice messages and videos open in the desktop's player |
 
 ## Building
@@ -223,6 +227,20 @@ sh tools/haiku-arm64/make-sysroot.sh ~/.cache/haiku-arm64   # once, ~20 min
 sh tools/haiku-arm64/build-deps.sh                          # once, ~15 min
 sh packaging/build-hpkg-arm64.sh
 ```
+
+For VitruvianOS 0.7, against VitruvianOS's own `vos`, `vos-dev` and
+`vos-buildtools` packages as a link-time SDK, with TDLib built by
+`packaging/appimage/build-tdlib.sh` (release `.deb`s are built by CI in Debian
+trixie, `.github/workflows/deb.yml`):
+
+```sh
+sh tools/vos-sdk/make-sdk.sh            # downloads and unpacks the SDK into .vos-sdk
+. .vos-sdk/sdk/env.sh
+TD_ROOT=<TDLib prefix> sh packaging/build-deb.sh
+```
+
+On VitruvianOS itself, `sudo apt install vos-dev vos-buildtools` gives the
+same headers and tools.
 
 On Linux, with [Hokku](https://github.com/idumych/hokku) installed (or
 staged) and TDLib built by `packaging/appimage/build-tdlib.sh`:
