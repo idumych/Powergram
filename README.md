@@ -42,6 +42,12 @@ made-up data so far.
 - Chat list with profile pictures, unread and mention badges, pinned chats,
   drafts, archived chats and chat folders; right-click to mark read or
   unread, mute, pin, archive or delete
+- Groups with topics (forums): a Topic menu under the chat's name shows
+  one topic or all messages, each topic with its icon (its emoji, or its
+  colour) and unread count; a topic opens at its first unread message, and
+  what you send (and that you're typing) goes to the topic you're in.
+  Chat > New topic, Rename topic and Close topic, where Telegram allows
+  you. So far only tried with made-up data, not a real account
 - Search: filter the chat list by name, find messages in a chat (Cmd+F, Cmd+G)
 - Telegram links and @usernames open in the app: public chats, invite links
   (asking first), links to messages; Chat > Open username or link (Cmd+O);
@@ -162,6 +168,9 @@ Files show their type's icon from Haiku's file types, and their progress while d
 
 ![Opening a username, with a Join button](docs/screenshots/haiku-links.png)
 Mentions and t.me links open in the app; Cmd+O opens a typed username or link. In a group you're not in, Send becomes Join.
+
+![The Topic menu of a group with topics](docs/screenshots/haiku-topics.png)
+Groups with topics: the Topic menu shows each topic with its icon and unread count, or all messages at once.
 
 ![A pinned message](docs/screenshots/haiku-pinned.png)
 The pinned bar: click to jump to the message, and again for the next one.

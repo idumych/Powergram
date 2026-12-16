@@ -113,3 +113,20 @@ private:
 	BButton* fShow;
 	BButton* fSendButton;
 };
+
+// "New topic" or "Rename topic" in a forum: sends kMsgTopicName to the
+// app with "chat_id", "topic" (0: a new one) and "name".
+class TopicNameWindow : public BWindow {
+public:
+	TopicNameWindow(BMessenger app, int64 chatId, int32 topicId, const char* name,
+		BRect parentFrame);
+
+	void MessageReceived(BMessage* message) override;
+
+private:
+	BMessenger fApp;
+	int64 fChatId;
+	int32 fTopicId;
+	BTextControl* fName;
+	BButton* fOk;
+};

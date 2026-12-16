@@ -110,11 +110,17 @@ private:
 	void _HandleAuth();
 	void _ScheduleChatFlush();
 	void _FlushChats();
-	void _Send(const json& request, bool urgent = false)
-		{ fClient->Send(request, urgent); }
+	void _Send(json request, bool urgent = false)
+	{
+		// In an open forum topic, the chat's history, sends and searches are the topic's.
+		if (fHistory != nullptr && pp::Int(request, "chat_id") == fHistory->ChatId())
+			pp::request::InTopic(request, fHistory->TopicId());
+		fClient->Send(request, urgent);
+	}
 	void _CloseWindows();
-	// Opens a chat at its first unread message, or with `latest` at the end.
-	void _OpenChat(int64 id, bool latest = false);
+	// Opens a chat at its first unread message, or with `latest` at the end;
+	// in a forum, only forum topic `topic` if that isn't 0.
+	void _OpenChat(int64 id, bool latest = false, int32 topic = 0);
 	void _HandleHistoryReply(const json& messages);
 	// Schedules a chat view update; at most ten a second (a busy chat
 	// sends many updates, and each one is a full re-layout).
@@ -133,7 +139,7 @@ private:
 	void _SendFiles(const BMessage* message);
 	void _SendStickerSets();
 	void _SendChatStatus();
-	std::string _TypingText(int64 chatId);
+	std::string _TypingText(int64 chatId, int32 topic = 0);
 	void _SendStickers(bool update);
 	void _ViewVisible();
 	void _SetOnline(bool online);
@@ -251,6 +257,16 @@ private:
 	std::map<int64, std::vector<pp::StickerItem>> fStickers;
 	int64 fPickerSet = -1;
 	std::unique_ptr<pp::ChatHistory> fHistory;   // the open chat, if any
+	std::vector<pp::Topic> fTopics;   // the open chat's forum topics
+	// Topic icons (custom emoji) by emoji id, those asked for, and their
+	// files being downloaded.
+	std::map<int64, pp::StickerItem> fTopicIcons;
+	std::set<int64> fAskedTopicIcons;
+	std::set<int32> fTopicIconFiles;
+	const pp::Topic* _Topic(int32 id) const;
+	// Adds the topic, or replaces the one with its id.
+	void _SetTopic(const pp::Topic& topic);
+	void _SendTopics();
 	int fHistoryPages;        // history requests for the current page
 	int64 fFirstUnread = 0;   // read up to here when the chat was opened
 	int64 fScrollTo = 0;      // message to show first, once
@@ -419,8 +435,10 @@ App::_HandleObject(const json& object)
 	if (!completed.empty()) {
 		bool shown = false;
 		bool inHistory = false;
+		bool topicIcon = false;
 		for (int32_t id : completed) {
 			inHistory |= fHistoryFiles.count(id) > 0;
+			topicIcon |= fTopicIconFiles.erase(id) > 0;
 			auto open = fOpenWhenDownloaded.find(id);
 			if (open != fOpenWhenDownloaded.end()) {
 				_ShowMedia(open->second, fFiles.Path(id));
@@ -440,6 +458,8 @@ App::_HandleObject(const json& object)
 		// Only when the open chat shows it: a rebuild is the whole history.
 		if (inHistory && fHistory != nullptr)
 			_FlushHistory();
+		if (topicIcon)
+			_SendTopics();
 		if (shown)
 			_ScheduleChatFlush();
 		if (shown && fPickerSet >= 0)
@@ -541,6 +561,72 @@ App::_HandleObject(const json& object)
 	}
 	if (extra.rfind("history:", 0) == 0) {
 		_HandleHistoryReply(object);
+		return;
+	}
+	if (extra.rfind("topics:", 0) == 0) {
+		int64 chatId = atoll(extra.c_str() + 7);
+		if (type == "forumTopics" && fHistory != nullptr && fHistory->ChatId() == chatId) {
+			for (const pp::Topic& t : pp::ParseTopics(object))
+				_SetTopic(t);
+			_SendTopics();
+			json more = pp::request::MoreForumTopics(chatId, object);
+			if (!more.is_null())
+				_Send(more);
+		}
+		return;
+	}
+	if (extra == "topic_new" || extra == "topic_edit") {
+		if (type == "error") {
+			BString text(extra == "topic_new" ? "Could not create the topic. "
+				: "Could not change the topic. ");
+			text << pp::AuthFlow::ErrorText(object).c_str();
+			_ShowError(text);
+		} else if (type == "forumTopicInfo" && fHistory != nullptr
+			&& pp::Int(object, "chat_id") == fHistory->ChatId()) {
+			// The new topic opens, as in the official apps.
+			int32 id = (int32)pp::Int(object, "forum_topic_id");
+			if (_Topic(id) == nullptr)
+				_SetTopic({id, pp::Str(object, "name")});
+			_OpenChat(fHistory->ChatId(), true, id);
+		}
+		return;
+	}
+	if (type == "updateForumTopicInfo" && fHistory != nullptr) {
+		// Created, renamed, closed or reopened, here or elsewhere.
+		const json& info = pp::Field(object, "info");
+		if (pp::Int(info, "chat_id") == fHistory->ChatId()) {
+			pp::Topic t;
+			if (const pp::Topic* known = _Topic((int32)pp::Int(info, "forum_topic_id")))
+				t = *known;
+			pp::ParseTopicInfo(info, t);
+			_SetTopic(t);
+			_SendTopics();
+		}
+		return;
+	}
+	if (type == "updateForumTopic" && fHistory != nullptr) {
+		// Read state changed: the topic again, for its unread count.
+		if (pp::Int(object, "chat_id") == fHistory->ChatId())
+			_Send(pp::request::GetTopic(fHistory->ChatId(),
+				(int32)pp::Int(object, "forum_topic_id")));
+		return;
+	}
+	if (extra.rfind("topic:", 0) == 0) {
+		if (type == "forumTopic" && fHistory != nullptr
+			&& fHistory->ChatId() == atoll(extra.c_str() + 6)) {
+			_SetTopic(pp::ParseTopic(object));
+			_SendTopics();
+		}
+		return;
+	}
+	if (extra == "topic_icons") {
+		const json& stickers = pp::Field(object, "stickers");
+		if (type == "stickers" && stickers.is_array()) {
+			for (const json& sticker : stickers)
+				fTopicIcons[pp::Int(pp::Field(sticker, "full_type"), "custom_emoji_id")]
+					= pp::ParseSticker(sticker);
+			_SendTopics();
+		}
 		return;
 	}
 	if (extra.rfind("scheduled:", 0) == 0) {
@@ -764,6 +850,13 @@ App::_HandleObject(const json& object)
 		_ScheduleChatFlush();
 	if (type == "updateChatFolders")
 		_SendChatLists();
+	if (type == "updateNewMessage" && fHistory != nullptr && !fTopics.empty()) {
+		// A message in one of the open forum's topics: its unread count.
+		const json& m = pp::Field(object, "message");
+		int32 topic = (int32)pp::Int(pp::Field(m, "topic_id"), "forum_topic_id");
+		if (pp::Int(m, "chat_id") == fHistory->ChatId() && topic != 0)
+			_Send(pp::request::GetTopic(fHistory->ChatId(), topic));
+	}
 	if (fHistory != nullptr && fHistory->Apply(object)) {
 		bool newMessage = type == "updateNewMessage";
 		_FlushHistory(newMessage
@@ -775,11 +868,14 @@ App::_HandleObject(const json& object)
 
 
 void
-App::_OpenChat(int64 id, bool latest)
+App::_OpenChat(int64 id, bool latest, int32 topic)
 {
+	// Another topic of the same chat: the chat stays open, and the entry
+	// keeps what's typed in it.
+	bool sameChat = fHistory != nullptr && fHistory->ChatId() == id;
 	// openChat/closeChat tell Telegram which chat is on screen, as the
 	// official apps do; it affects read state and notifications.
-	if (fHistory != nullptr) {
+	if (fHistory != nullptr && !sameChat) {
 		_Send(pp::request::Typing(fHistory->ChatId(), false));
 		_Send(pp::request::CloseChat(fHistory->ChatId()));
 	}
@@ -794,7 +890,9 @@ App::_OpenChat(int64 id, bool latest)
 	if (id == 0)
 		return;
 
-	fHistory = std::make_unique<pp::ChatHistory>(id);
+	if (!sameChat)
+		fTopics.clear();
+	fHistory = std::make_unique<pp::ChatHistory>(id, topic);
 	fPinned = pp::PinnedMessages(id);
 	_SendPinned();   // none until they come
 	_Send(pp::request::Pinned(id));
@@ -806,9 +904,12 @@ App::_OpenChat(int64 id, bool latest)
 	const pp::Chat* openChat = fChats.Find(id);
 	if (openChat != nullptr)
 		fHistory->SetLastReadOutbox(openChat->lastReadOutbox);
-	_Send(pp::request::OpenChat(id));
+	if (!sameChat)
+		_Send(pp::request::OpenChat(id));
 	_SendChatStatus();
-	if (const pp::Chat* chat = fChats.Find(id)) {
+	if (fPresence.IsForum(id))
+		_Send(pp::request::ForumTopics(id));
+	if (const pp::Chat* chat = fChats.Find(id); chat != nullptr && !sameChat) {
 		BMessage draft(kMsgDraft);
 		draft.AddInt64("chat_id", id);
 		draft.AddString("text", chat->draft.c_str());
@@ -816,12 +917,23 @@ App::_OpenChat(int64 id, bool latest)
 	}
 	fHistoryPages = 0;
 	fLoadingHistory = true;
-	if (!latest && openChat != nullptr && openChat->unread > 0 && openChat->lastReadInbox > 0
-		&& openChat->lastReadInbox < openChat->lastMessageId) {
+	// A forum topic has read state of its own, from the topic list.
+	int32 unread = 0;
+	int64 lastRead = 0, last = 0;
+	if (const pp::Topic* t = topic != 0 ? _Topic(topic) : nullptr) {
+		unread = t->unread;
+		lastRead = t->lastReadInbox;
+		last = t->lastMessageId;
+	} else if (topic == 0 && openChat != nullptr) {
+		unread = openChat->unread;
+		lastRead = openChat->lastReadInbox;
+		last = openChat->lastMessageId;
+	}
+	if (!latest && unread > 0 && lastRead > 0 && lastRead < last) {
 		// Unread messages: open at the first one, with what came before it.
-		fFirstUnread = openChat->lastReadInbox;
+		fFirstUnread = lastRead;
 		fHistory->SetAtLatest(false);
-		_Send(pp::request::HistoryAround(id, openChat->lastReadInbox, 20, 39));
+		_Send(pp::request::HistoryAround(id, lastRead, 20, 39));
 	} else {
 		// One page; TDLib may answer with fewer at first (see _HandleHistoryReply).
 		_Send(pp::request::History(id, 0, 40));
@@ -829,11 +941,77 @@ App::_OpenChat(int64 id, bool latest)
 }
 
 
+const pp::Topic*
+App::_Topic(int32 id) const
+{
+	for (const pp::Topic& t : fTopics)
+		if (t.id == id)
+			return &t;
+	return nullptr;
+}
+
+
+void
+App::_SetTopic(const pp::Topic& topic)
+{
+	for (pp::Topic& t : fTopics)
+		if (t.id == topic.id) {
+			t = topic;
+			return;
+		}
+	fTopics.push_back(topic);
+}
+
+
+void
+App::_SendTopics()
+{
+	if (fHistory == nullptr)
+		return;
+	BMessage list(kMsgTopics);
+	list.AddInt64("chat_id", fHistory->ChatId());
+	list.AddInt32("topic", fHistory->TopicId());
+	std::vector<int64_t> askIcons;
+	for (const pp::Topic& t : fTopics) {
+		list.AddInt32("id", t.id);
+		list.AddString("name", t.name.c_str());
+		list.AddInt32("unread", t.unread);
+		list.AddBool("closed", t.closed);
+		list.AddInt32("color", (int32)t.color);
+		// The icon's image, or an animated one's file to draw a frame of;
+		// downloaded first.
+		BString icon;
+		int32 format = 0;
+		auto known = fTopicIcons.find(t.customEmojiId);
+		if (known != fTopicIcons.end()) {
+			const pp::StickerItem& sticker = known->second;
+			int32 file = sticker.imageFileId != 0 ? sticker.imageFileId
+				: sticker.animationFormat != 0 ? sticker.fileId : 0;
+			format = sticker.imageFileId != 0 ? 0 : sticker.animationFormat;
+			icon = fFiles.Path(file).c_str();
+			if (icon.IsEmpty() && file != 0 && fTopicIconFiles.insert(file).second)
+				fFiles.Want(file, 2);
+		} else if (t.customEmojiId != 0 && fAskedTopicIcons.insert(t.customEmojiId).second)
+			askIcons.push_back(t.customEmojiId);
+		list.AddString("icon", icon);
+		list.AddInt32("icon_format", format);
+	}
+	fMain->PostMessage(&list);
+	if (!askIcons.empty())
+		_Send(pp::request::TopicIcons(askIcons));
+	_StartDownloads();
+}
+
+
 void
 App::_HandleHistoryReply(const json& messages)
 {
-	int64 chatId = std::atoll(pp::Str(messages, "@extra").c_str() + strlen("history:"));
-	if (fHistory == nullptr || fHistory->ChatId() != chatId)
+	// "history:<chat id>", and ":<topic id>" for a forum topic's.
+	std::string extra = pp::Str(messages, "@extra").substr(strlen("history:"));
+	int64 chatId = std::atoll(extra.c_str());
+	size_t colon = extra.find(':');
+	int32 topic = colon != std::string::npos ? atoi(extra.c_str() + colon + 1) : 0;
+	if (fHistory == nullptr || fHistory->ChatId() != chatId || fHistory->TopicId() != topic)
 		return;
 	if (pp::Type(messages) == "error") {
 		fLoadingHistory = false;
@@ -841,9 +1019,12 @@ App::_HandleHistoryReply(const json& messages)
 	}
 	int added = fHistory->AddHistory(messages);
 	fHistoryPages++;
-	if (const pp::Chat* chat = fChats.Find(chatId))
-		if (!fHistory->AtLatest() && fHistory->NewestId() >= chat->lastMessageId)
-			fHistory->SetAtLatest(true);
+	const pp::Chat* chat = fChats.Find(chatId);
+	const pp::Topic* inTopic = topic != 0 ? _Topic(topic) : nullptr;
+	int64 last = inTopic != nullptr ? inTopic->lastMessageId
+		: chat != nullptr && topic == 0 ? chat->lastMessageId : 0;
+	if (!fHistory->AtLatest() && fHistory->NewestId() >= last)
+		fHistory->SetAtLatest(true);
 	if (fHistoryPages == 1 && fFirstUnread != 0) {
 		// Scroll to the first unread message, once.
 		for (const pp::Message& m : fHistory->Sorted())
@@ -1339,9 +1520,9 @@ App::_SendFiles(const BMessage* message)
 
 
 std::string
-App::_TypingText(int64 chatId)
+App::_TypingText(int64 chatId, int32 topic)
 {
-	std::vector<pp::Presence::Action> actions = fPresence.Actions(chatId, time(nullptr));
+	std::vector<pp::Presence::Action> actions = fPresence.Actions(chatId, time(nullptr), topic);
 	if (actions.empty())
 		return std::string();
 	std::map<int64_t, std::string> names;
@@ -1406,7 +1587,9 @@ BString
 App::_StatusText(int64 chatId, bool withTyping, bool* activeOut)
 {
 	BString status;
-	std::string typing = withTyping ? _TypingText(chatId) : std::string();
+	std::string typing = withTyping ? _TypingText(chatId,
+		fHistory != nullptr && fHistory->ChatId() == chatId ? fHistory->TopicId() : 0)
+		: std::string();
 	bool active = !typing.empty();
 	if (active)
 		status = typing.c_str();
@@ -2842,7 +3025,7 @@ App::MessageReceived(BMessage* message)
 			if (fHistory->AtLatest())
 				_FlushHistory(true);
 			else
-				_OpenChat(fHistory->ChatId(), true);
+				_OpenChat(fHistory->ChatId(), true, fHistory->TopicId());
 			break;
 
 		case kMsgVoiceTick:
@@ -2943,6 +3126,25 @@ App::MessageReceived(BMessage* message)
 			fPendingChat = fPendingMessage = 0;
 			break;
 		}
+
+		case kMsgOpenTopic:
+			if (fHistory != nullptr && message->GetInt64("chat_id", 0) == fHistory->ChatId())
+				_OpenChat(fHistory->ChatId(), false, message->GetInt32("topic", 0));
+			break;
+
+		case kMsgTopicName:
+		{
+			int64 chatId = message->GetInt64("chat_id", 0);
+			int32 topic = message->GetInt32("topic", 0);
+			std::string name = message->GetString("name", "");
+			_Send(topic == 0 ? pp::request::CreateTopic(chatId, name)
+				: pp::request::RenameTopic(chatId, topic, name));
+			break;
+		}
+		case kMsgCloseTopic:
+			_Send(pp::request::CloseTopic(message->GetInt64("chat_id", 0),
+				message->GetInt32("topic", 0), message->GetBool("closed", true)));
+			break;
 
 		case kMsgOpenLink:
 			_OpenLink(message->GetString("url", ""));

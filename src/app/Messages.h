@@ -215,6 +215,20 @@ enum {
 	kMsgChatStatus = 'csts',
 	// app → itself: refresh statuses (typing expires, "last seen")
 	kMsgPresenceTick = 'ptck',
+	// app → main window: a forum's topics: "chat_id", "topic" (the open
+	// one, 0: all), arrays "id" (int32), "name", "unread" (int32),
+	// "closed" (bool), "color" (int32, 0xRRGGBB), "icon" (the custom
+	// emoji's image or animation file, or empty), "icon_format" (int32:
+	// 0 an image, else Media's kTgs or kWebm)
+	kMsgTopics = 'tops',
+	// main window → app: show forum topic "topic" (0: all) of "chat_id"
+	kMsgOpenTopic = 'otop',
+	// topic name window → app: "chat_id", "topic" (0: create one), "name"
+	kMsgTopicName = 'tpnm',
+	// main window → app: "chat_id", "topic", "closed" (bool): close or reopen it
+	kMsgCloseTopic = 'tpcl',
+	// main window: Chat > New topic / Rename topic ("rename" true)
+	kMsgTopicNameAsk = 'tpna',
 
 	// app → main window: "chat_id", "text": the opened chat's draft
 	kMsgDraft = 'drft',

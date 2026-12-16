@@ -32,6 +32,8 @@ public:
 	// The basic group or supergroup behind a chat, 0 if it isn't one.
 	int64_t BasicGroup(int64_t chatId) const;
 	int64_t Supergroup(int64_t chatId) const;
+	// A supergroup with topics.
+	bool IsForum(int64_t chatId) const;
 	// Not a member of this group or channel (left, banned, or just looking
 	// at a public one): the chat offers to join instead of the entry.
 	bool CanJoin(int64_t chatId) const;
@@ -40,9 +42,11 @@ public:
 		int64_t senderId;
 		std::string kind;    // "typing", "voice", "photo", "video", "file", "sticker", …
 		int64_t since;
+		int32_t topic;       // the forum topic it's in, 0: none
 	};
-	// Current actions in a chat; older than 6 s count as stopped.
-	std::vector<Action> Actions(int64_t chatId, int64_t now) const;
+	// Current actions in a chat, or with `topic` in that forum topic only;
+	// older than 6 s count as stopped.
+	std::vector<Action> Actions(int64_t chatId, int64_t now, int32_t topic = 0) const;
 
 private:
 	std::map<int64_t, UserStatus> fStatuses;
@@ -54,6 +58,7 @@ private:
 	std::map<int64_t, int32_t> fSuperCounts;
 	std::map<int64_t, bool> fBasicMember;        // basic group → we're in it
 	std::map<int64_t, bool> fSuperMember;        // supergroup → we're in it
+	std::map<int64_t, bool> fSuperForum;         // supergroup → has topics
 	std::map<int64_t, std::map<int64_t, Action>> fActions;  // chat → sender → action
 };
 

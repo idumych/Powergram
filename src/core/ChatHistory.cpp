@@ -725,6 +725,14 @@ ChatHistory::AddHistory(const json& messages)
 
 
 bool
+ChatHistory::_InTopic(const json& message) const
+{
+	return fTopicId == 0
+		|| Int(Field(message, "topic_id"), "forum_topic_id") == fTopicId;
+}
+
+
+bool
 ChatHistory::Apply(const json& object)
 {
 	std::string type = Type(object);
@@ -733,7 +741,7 @@ ChatHistory::Apply(const json& object)
 		const json& message = Field(object, "message");
 		// Scheduled messages wait in a list of their own (Compose.h).
 		if (Int(message, "chat_id") != fChatId || !fAtLatest
-			|| Field(message, "scheduling_state").is_object())
+			|| Field(message, "scheduling_state").is_object() || !_InTopic(message))
 			return false;
 		_Add(message);
 		return true;
@@ -743,7 +751,7 @@ ChatHistory::Apply(const json& object)
 		// These carry the chat id only inside "message".
 		const json& message = Field(object, "message");
 		if (Int(message, "chat_id") != fChatId
-			|| Field(message, "scheduling_state").is_object())
+			|| Field(message, "scheduling_state").is_object() || !_InTopic(message))
 			return false;
 		// Not loaded and not at the latest: adding it would skip a gap.
 		if (fMessages.erase(Int(object, "old_message_id")) == 0 && !fAtLatest)
@@ -1225,6 +1233,130 @@ Online(bool online)
 		{"value", {{"@type", "optionValueBoolean"}, {"value", online}}}};
 }
 
+
+json
+ForumTopics(int64_t chatId)
+{
+	return {{"@type", "getForumTopics"}, {"chat_id", chatId}, {"query", ""},
+		{"offset_date", 0}, {"offset_message_id", 0}, {"offset_forum_topic_id", 0},
+		{"limit", 100}, {"@extra", "topics:" + std::to_string(chatId)}};
+}
+
+
+json
+MoreForumTopics(int64_t chatId, const json& forumTopics)
+{
+	const json& topics = Field(forumTopics, "topics");
+	if (!topics.is_array() || topics.empty() || Int(forumTopics, "next_offset_date") == 0)
+		return json();
+	json request = ForumTopics(chatId);
+	request["offset_date"] = Int(forumTopics, "next_offset_date");
+	request["offset_message_id"] = Int(forumTopics, "next_offset_message_id");
+	request["offset_forum_topic_id"] = Int(forumTopics, "next_offset_forum_topic_id");
+	return request;
+}
+
+
+json
+CreateTopic(int64_t chatId, const std::string& name)
+{
+	// Telegram's first topic colour; the server wants one of its six.
+	return {{"@type", "createForumTopic"}, {"chat_id", chatId}, {"name", name},
+		{"is_name_implicit", false},
+		{"icon", {{"@type", "forumTopicIcon"}, {"color", 0x6FB9F0}, {"custom_emoji_id", 0}}},
+		{"@extra", "topic_new"}};
+}
+
+
+json
+RenameTopic(int64_t chatId, int32_t topicId, const std::string& name)
+{
+	return {{"@type", "editForumTopic"}, {"chat_id", chatId}, {"forum_topic_id", topicId},
+		{"name", name}, {"edit_icon_custom_emoji", false}, {"icon_custom_emoji_id", 0},
+		{"@extra", "topic_edit"}};
+}
+
+
+json
+CloseTopic(int64_t chatId, int32_t topicId, bool closed)
+{
+	return {{"@type", "toggleForumTopicIsClosed"}, {"chat_id", chatId},
+		{"forum_topic_id", topicId}, {"is_closed", closed}, {"@extra", "topic_edit"}};
+}
+
+
+json
+GetTopic(int64_t chatId, int32_t topicId)
+{
+	return {{"@type", "getForumTopic"}, {"chat_id", chatId}, {"forum_topic_id", topicId},
+		{"@extra", "topic:" + std::to_string(chatId)}};
+}
+
+
+json
+TopicIcons(const std::vector<int64_t>& customEmojiIds)
+{
+	return {{"@type", "getCustomEmojiStickers"}, {"custom_emoji_ids", customEmojiIds},
+		{"@extra", "topic_icons"}};
+}
+
+
+void
+InTopic(json& request, int32_t topicId)
+{
+	if (topicId == 0)
+		return;
+	std::string type = Type(request);
+	if (type == "getChatHistory") {
+		// The same paging fields; only_local isn't one of them.
+		request["@type"] = "getForumTopicHistory";
+		request["forum_topic_id"] = topicId;
+		request.erase("only_local");
+		request["@extra"] = Str(request, "@extra") + ":" + std::to_string(topicId);
+	} else if (type == "sendMessage" || type == "sendMessageAlbum"
+		|| type == "forwardMessages" || type == "searchChatMessages"
+		|| type == "sendChatAction") {
+		request["topic_id"] = {{"@type", "messageTopicForum"}, {"forum_topic_id", topicId}};
+	}
+}
+
 } // namespace request
+
+
+void
+ParseTopicInfo(const json& info, Topic& topic)
+{
+	topic.id = (int32_t)Int(info, "forum_topic_id");
+	topic.name = Str(info, "name");
+	topic.closed = Bool(info, "is_closed");
+	const json& icon = Field(info, "icon");
+	topic.color = (uint32_t)Int(icon, "color");
+	topic.customEmojiId = Int(icon, "custom_emoji_id");
+}
+
+
+Topic
+ParseTopic(const json& forumTopic)
+{
+	Topic topic;
+	ParseTopicInfo(Field(forumTopic, "info"), topic);
+	topic.unread = (int32_t)Int(forumTopic, "unread_count");
+	topic.lastReadInbox = Int(forumTopic, "last_read_inbox_message_id");
+	topic.lastMessageId = Int(Field(forumTopic, "last_message"), "id");
+	return topic;
+}
+
+
+std::vector<Topic>
+ParseTopics(const json& forumTopics)
+{
+	std::vector<Topic> topics;
+	const json& list = Field(forumTopics, "topics");
+	if (!list.is_array())
+		return topics;
+	for (const json& t : list)
+		topics.push_back(ParseTopic(t));
+	return topics;
+}
 
 } // namespace pp

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The real main window with made-up chats, for screenshots: no TDLib, no
 // account, its own signature (so it runs next to Powergram).
-//   make mockup && obj/PowergramMockup group|media|emoji|stickers|reply MEDIA_DIR
+//   make mockup && obj/PowergramMockup group|media|emoji|stickers|reply|topics MEDIA_DIR
+// (topics: run from the source folder, for tests/data)
 // Prints the main window's content frame, for cropping to just it.
 #include <Application.h>
 #include <Path.h>
@@ -196,6 +197,35 @@ public:
 		BMessageRunner::StartSending(this, &next, 1200000, 1);
 	}
 
+	// A forum's topics: animated emoji icons (a .webm and a
+	// .tgs), colour dots, one closed, unread counts; `open` marked.
+	void _SendTopics(int32 open)
+	{
+		struct { int32 id; const char* name; int32 unread; bool closed; int32 color;
+			const char* icon; int32 format; } topics[] = {
+			{1, "General", 0, false, 0x6FB9F0, "", 0},
+			{2, "Nightly builds", 4, false, 0xFFD67E, "tests/data/sticker.webm", 2},
+			{3, "Bug reports", 12, false, 0xFB6F5F, "tests/data/sticker.tgs", 1},
+			{4, "Release 0.2.19", 0, true, 0x8EEE98, "", 0},
+		};
+		BMessage list(kMsgTopics);
+		list.AddInt64("chat_id", kGroup);
+		list.AddInt32("topic", open);
+		for (const auto& t : topics) {
+			list.AddInt32("id", t.id);
+			list.AddString("name", t.name);
+			list.AddInt32("unread", t.unread);
+			list.AddBool("closed", t.closed);
+			list.AddInt32("color", t.color);
+			BPath icon;
+			if (t.icon[0] != '\0')
+				icon.SetTo(t.icon, nullptr, true);
+			list.AddString("icon", icon.Path() != nullptr ? icon.Path() : "");
+			list.AddInt32("icon_format", t.format);
+		}
+		fMain->PostMessage(&list);
+	}
+
 	void MessageReceived(BMessage* message) override
 	{
 		switch (message->what) {
@@ -220,8 +250,22 @@ public:
 				fMain->PostMessage(&status);
 				if (sScene == "pinned" && id == kGroup)
 					_SendPinned();
+				if (sScene == "topics" && id == kGroup)
+					_SendTopics(0);
 				break;
 			}
+			case kMsgOpenTopic:
+				_SendTopics(message->GetInt32("topic", 0));
+				break;
+			case kMsgTopicName:
+			case kMsgCloseTopic:
+				// What the app would send Telegram.
+				printf("topic request: %s topic %d name \"%s\" closed %d\n",
+					message->what == kMsgTopicName ? "name" : "close",
+					(int)message->GetInt32("topic", -1), message->GetString("name", ""),
+					(int)message->GetBool("closed", false));
+				fflush(stdout);
+				break;
 			case kMsgNextStep:
 				if (sScene == "links")
 					fMain->PostMessage(kMsgOpenLinkAsk);

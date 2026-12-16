@@ -666,3 +666,60 @@ LocationWindow::MessageReceived(BMessage* message)
 			BWindow::MessageReceived(message);
 	}
 }
+
+
+TopicNameWindow::TopicNameWindow(BMessenger app, int64 chatId, int32 topicId,
+	const char* name, BRect parentFrame)
+	:
+	BWindow(BRect(0, 0, 300, 80), topicId == 0 ? "New topic" : "Rename topic",
+		B_TITLED_WINDOW_LOOK, B_NORMAL_WINDOW_FEEL,
+		B_NOT_ZOOMABLE | B_NOT_MINIMIZABLE | B_NOT_RESIZABLE | B_AUTO_UPDATE_SIZE_LIMITS
+			| B_CLOSE_ON_ESCAPE),
+	fApp(app),
+	fChatId(chatId),
+	fTopicId(topicId)
+{
+	fName = new BTextControl("name", "Name:", name, nullptr);
+	fName->SetModificationMessage(new BMessage(kMsgEdited));
+	fName->TextView()->SetExplicitMinSize(BSize(be_plain_font->Size() * 18, B_SIZE_UNSET));
+	fName->TextView()->SetMaxBytes(128 * 4);   // Telegram: 128 characters
+	fOk = new BButton("ok", topicId == 0 ? "Create" : "Rename", new BMessage(kMsgSend));
+	BLayoutBuilder::Group<>(this, B_VERTICAL)
+		.SetInsets(B_USE_WINDOW_INSETS)
+		.Add(fName)
+		.AddGroup(B_HORIZONTAL)
+			.AddGlue()
+			.Add(new BButton("cancel", "Cancel", new BMessage(B_QUIT_REQUESTED)))
+			.Add(fOk)
+		.End();
+	SetDefaultButton(fOk);
+	fOk->SetEnabled(name[0] != '\0');
+	fName->MakeFocus(true);
+	CenterIn(parentFrame);
+}
+
+
+void
+TopicNameWindow::MessageReceived(BMessage* message)
+{
+	switch (message->what) {
+		case kMsgEdited:
+			fOk->SetEnabled(!BString(fName->Text()).Trim().IsEmpty());
+			break;
+		case kMsgSend:
+		{
+			BString name(fName->Text());
+			if (name.Trim().IsEmpty())
+				break;
+			BMessage done(kMsgTopicName);
+			done.AddInt64("chat_id", fChatId);
+			done.AddInt32("topic", fTopicId);
+			done.AddString("name", name);
+			fApp.SendMessage(&done);
+			Quit();
+			break;
+		}
+		default:
+			BWindow::MessageReceived(message);
+	}
+}

@@ -163,9 +163,12 @@ private:
 
 class ChatHistory {
 public:
-	explicit ChatHistory(int64_t chatId = 0) : fChatId(chatId) {}
+	// A forum topic's history (`topicId`), or the whole chat's (0).
+	explicit ChatHistory(int64_t chatId = 0, int32_t topicId = 0)
+		: fChatId(chatId), fTopicId(topicId) {}
 
 	int64_t ChatId() const { return fChatId; }
+	int32_t TopicId() const { return fTopicId; }
 
 	// Updates about this chat's messages; true if what's shown changed.
 	bool Apply(const json& object);
@@ -202,8 +205,11 @@ public:
 
 private:
 	void _Add(const json& message);
+	// False for a message of another topic while one is open.
+	bool _InTopic(const json& message) const;
 
 	int64_t fChatId;
+	int32_t fTopicId;
 	std::map<int64_t, Message> fMessages;
 	std::set<int64_t> fViewed;
 	std::map<int64_t, Message> fReplyTargets;
@@ -263,8 +269,42 @@ json SendDocument(int64_t chatId, const std::string& path, const std::string& ca
 	int64_t replyTo = 0);
 json Typing(int64_t chatId, bool typing);
 json Online(bool online);
+// The forum's topics, 100 at a time (extra "topics:<chat id>").
+json ForumTopics(int64_t chatId);
+// The next page after a forumTopics reply; null if that was the last one.
+json MoreForumTopics(int64_t chatId, const json& forumTopics);
+json CreateTopic(int64_t chatId, const std::string& name);
+json RenameTopic(int64_t chatId, int32_t topicId, const std::string& name);
+json CloseTopic(int64_t chatId, int32_t topicId, bool closed);
+// One topic, for its unread count (extra "topic:<chat id>").
+json GetTopic(int64_t chatId, int32_t topicId);
+// The stickers of topic icons (extra "topic_icons").
+json TopicIcons(const std::vector<int64_t>& customEmojiIds);
+// Points a request for the open chat at forum topic `topicId` (0: leaves
+// it): history comes from the topic, with ":<topic>" after its "@extra",
+// and sends, forwards, searches and typing go to it.
+void InTopic(json& request, int32_t topicId);
 
 } // namespace request
+
+// A forum topic, for the chat header's topic menu.
+struct Topic {
+	int32_t id = 0;
+	std::string name;
+	int32_t unread = 0;
+	int64_t lastReadInbox = 0;  // incoming messages up to this id were read
+	int64_t lastMessageId = 0;
+	bool closed = false;
+	uint32_t color = 0;         // its icon's colour, 0xRRGGBB
+	int64_t customEmojiId = 0;  // its icon, a custom emoji; 0: the colour
+};
+
+// A forumTopic.
+Topic ParseTopic(const json& forumTopic);
+// Its forumTopicInfo part, into `topic` (the rest kept).
+void ParseTopicInfo(const json& info, Topic& topic);
+// The topics in a forumTopics reply, in its order.
+std::vector<Topic> ParseTopics(const json& forumTopics);
 
 // A file being sent, as found on disk: a photo, a video Telegram plays
 // (with its size and length), a GIF (sent as an animation, which loops),

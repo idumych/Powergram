@@ -327,6 +327,81 @@ Msg(int64_t chat, int64_t id, const char* text, bool outgoing = false, int64_t u
 
 
 static void
+TestForumTopics()
+{
+	// A topic's history only takes that topic's new messages.
+	ChatHistory h(42, 5);
+	json inTopic = Msg(42, 1, "here");
+	inTopic["topic_id"] = {{"@type", "messageTopicForum"}, {"forum_topic_id", 5}};
+	json elsewhere = Msg(42, 2, "there");
+	elsewhere["topic_id"] = {{"@type", "messageTopicForum"}, {"forum_topic_id", 6}};
+	CHECK(h.Apply({{"@type", "updateNewMessage"}, {"message", inTopic}}));
+	CHECK(!h.Apply({{"@type", "updateNewMessage"}, {"message", elsewhere}}));
+	CHECK(ChatHistory(42).Apply({{"@type", "updateNewMessage"}, {"message", elsewhere}}));
+
+	json history = request::History(42, 0, 40);
+	request::InTopic(history, 0);
+	CHECK(history["@type"] == "getChatHistory");
+	request::InTopic(history, 5);
+	CHECK(history["@type"] == "getForumTopicHistory" && history["forum_topic_id"] == 5);
+	CHECK(!history.contains("only_local") && history["@extra"] == "history:42:5");
+	json send = request::SendText(42, "hi");
+	request::InTopic(send, 5);
+	CHECK(send["topic_id"]["forum_topic_id"] == 5);
+	json other = request::OpenChat(42);
+	request::InTopic(other, 5);
+	CHECK(!other.contains("topic_id"));
+
+	auto topics = ParseTopics({{"@type", "forumTopics"}, {"topics", json::array({
+		{{"info", {{"forum_topic_id", 1}, {"name", "General"}}}, {"unread_count", 3}},
+		{{"info", {{"forum_topic_id", 7}, {"name", "Bugs"}}}}})}});
+	CHECK(topics.size() == 2 && topics[0].name == "General" && topics[0].unread == 3);
+	CHECK(topics[1].id == 7 && topics[1].unread == 0);
+	CHECK(ParseTopics({{"@type", "error"}}).empty());
+
+	Topic closed = ParseTopics({{"topics", json::array({{{"info", {{"forum_topic_id", 3},
+		{"is_closed", true}, {"icon", {{"color", 0x6FB9F0}}}}},
+		{"last_read_inbox_message_id", 10}, {"last_message", {{"id", 12}}}}})}})[0];
+	CHECK(closed.closed && closed.color == 0x6FB9F0);
+	CHECK(closed.lastReadInbox == 10 && closed.lastMessageId == 12);
+	// Icons are custom emoji, whose ids TDLib sends as strings.
+	Topic icon = ParseTopic({{"info", {{"forum_topic_id", 4}, {"name", "Pics"},
+		{"icon", {{"color", 0xFFD67E}, {"custom_emoji_id", "5312536423851630001"}}}}},
+		{"unread_count", 2}});
+	CHECK(icon.customEmojiId == 5312536423851630001LL && icon.unread == 2);
+	CHECK(request::TopicIcons({icon.customEmojiId})["custom_emoji_ids"][0]
+		== 5312536423851630001LL);
+	CHECK(request::GetTopic(42, 4)["@extra"] == "topic:42");
+
+	// Pages: the next one from the reply's offsets, none after the last.
+	json page = {{"topics", json::array({json::object()})}, {"next_offset_date", 50},
+		{"next_offset_message_id", 60}, {"next_offset_forum_topic_id", 7}};
+	json more = request::MoreForumTopics(42, page);
+	CHECK(more["offset_date"] == 50 && more["offset_message_id"] == 60
+		&& more["offset_forum_topic_id"] == 7 && more["@extra"] == "topics:42");
+	page["next_offset_date"] = 0;
+	CHECK(request::MoreForumTopics(42, page).is_null());
+	CHECK(request::MoreForumTopics(42, {{"topics", json::array()}}).is_null());
+
+	json typing = request::Typing(42, true);
+	request::InTopic(typing, 5);
+	CHECK(typing["topic_id"]["forum_topic_id"] == 5);
+	CHECK(request::CloseTopic(42, 5, true)["is_closed"] == true);
+	CHECK(request::RenameTopic(42, 5, "New")["name"] == "New");
+
+	// Typing in a topic shows in that topic and in All messages only.
+	Presence presence;
+	presence.Apply({{"@type", "updateChatAction"}, {"chat_id", 42},
+		{"topic_id", {{"@type", "messageTopicForum"}, {"forum_topic_id", 5}}},
+		{"sender_id", {{"@type", "messageSenderUser"}, {"user_id", 7}}},
+		{"action", {{"@type", "chatActionTyping"}}}}, 100);
+	CHECK(presence.Actions(42, 100).size() == 1);
+	CHECK(presence.Actions(42, 100, 5).size() == 1);
+	CHECK(presence.Actions(42, 100, 6).empty());
+}
+
+
+static void
 TestChatHistory()
 {
 	ChatHistory h(42);
@@ -2519,6 +2594,7 @@ main()
 	TestMissingFields();
 	TestSendQueue();
 	TestChatHistory();
+	TestForumTopics();
 	TestRepliesAndForwards();
 	TestNotifications();
 	TestMedia();

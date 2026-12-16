@@ -29,6 +29,7 @@
 #include <ScrollView.h>
 #include <String.h>
 #include <TimeFormat.h>
+#include <TranslationUtils.h>
 
 #include <algorithm>
 #include <cmath>
@@ -46,6 +47,7 @@
 #include "SendFilesWindow.h"
 #include "TouchScroll.h"
 #include "SettingsWindow.h"
+#include "StickerPlayer.h"
 #include "Icons.h"
 #include "Pickers.h"
 #include "MessageView.h"
@@ -411,6 +413,60 @@ public:
 // The chat's pinned message under its header, as in Telegram: an accent
 // stripe, "Pinned message" (with its number when there are several) and the
 // message's first line. A click jumps to it and shows the next one.
+// A forum topic in the topic menu, after its icon: the custom emoji, or
+// else a dot in the icon's colour.
+class TopicItem : public BMenuItem {
+public:
+	TopicItem(const char* label, BMessage* message, int32 color, const BBitmap* icon)
+		:
+		BMenuItem(label, message),
+		fColor(make_color((color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff)),
+		fIcon(icon)
+	{
+	}
+
+	// The icon's side, about a line of menu text.
+	static float IconSize() { return roundf(be_plain_font->Size() * 1.2f); }
+
+protected:
+	void GetContentSize(float* width, float* height) override
+	{
+		BMenuItem::GetContentSize(width, height);
+		*width += IconSize() + be_plain_font->Size() / 2;
+	}
+
+	void DrawContent() override
+	{
+		BMenu* menu = Menu();
+		BPoint at = ContentLocation();
+		font_height fh;
+		menu->GetFontHeight(&fh);
+		float size = IconSize();
+		float middle = at.y + (fh.ascent + fh.descent) / 2;
+		if (fIcon != nullptr) {
+			menu->SetDrawingMode(B_OP_ALPHA);
+			menu->DrawBitmap(fIcon, fIcon->Bounds(),
+				BRect(at.x, middle - size / 2, at.x + size - 1, middle + size / 2 - 1),
+				B_FILTER_BITMAP_BILINEAR);
+			menu->SetDrawingMode(B_OP_COPY);
+		} else {
+			float radius = roundf(size * 0.3f);
+			rgb_color high = menu->HighColor();
+			menu->SetHighColor(fColor);
+			menu->FillEllipse(BPoint(at.x + size / 2, middle), radius, radius);
+			menu->SetHighColor(high);
+		}
+		// BMenuItem draws the label from the pen.
+		menu->MovePenTo(at.x + size + be_plain_font->Size() / 2, at.y);
+		BMenuItem::DrawContent();
+	}
+
+private:
+	rgb_color fColor;
+	const BBitmap* fIcon;   // the window's, kept while the menu is
+};
+
+
 class PinnedBar : public BView {
 public:
 	PinnedBar()
@@ -621,6 +677,17 @@ MainWindow::MainWindow(BRect frame, bool testDc,
 		item->SetEnabled(false);
 		chat->AddItem(item);
 	}
+	chat->AddSeparatorItem();
+	// Forums: the app or Telegram says no if we may not.
+	fNewTopicItem = new BMenuItem("New topic" B_UTF8_ELLIPSIS, new BMessage(kMsgTopicNameAsk));
+	BMessage* rename = new BMessage(kMsgTopicNameAsk);
+	rename->AddBool("rename", true);
+	fRenameTopicItem = new BMenuItem("Rename topic" B_UTF8_ELLIPSIS, rename);
+	fCloseTopicItem = new BMenuItem("Close topic", new BMessage(kMsgCloseTopic));
+	for (BMenuItem* item : {fNewTopicItem, fRenameTopicItem, fCloseTopicItem}) {
+		item->SetEnabled(false);
+		chat->AddItem(item);
+	}
 	bar->AddItem(chat);
 
 	fList = new ChatListView();
@@ -660,6 +727,9 @@ MainWindow::MainWindow(BRect frame, bool testDc,
 	fSubtitle->SetHighUIColor(B_PANEL_TEXT_COLOR, B_DARKEN_2_TINT);
 	fTitle->SetExplicitMinSize(BSize(be_plain_font->StringWidth("m") * 6, B_SIZE_UNSET));
 	fTitle->SetExplicitMaxSize(BSize(B_SIZE_UNLIMITED, B_SIZE_UNSET));
+	fTopicMenu = new BPopUpMenu("topics");
+	fTopicField = new BMenuField("topic field", "Topic:", fTopicMenu);
+	fTopicField->Hide();
 
 	fMessages = new MessageView();
 	fMessages->SetEmptyText("Select a chat to start messaging");
@@ -725,6 +795,7 @@ MainWindow::MainWindow(BRect frame, bool testDc,
 						B_USE_SMALL_SPACING, B_USE_SMALL_SPACING)
 					.Add(fTitle)
 					.Add(fSubtitle)
+					.Add(fTopicField)
 				.End()
 				.Add(fPinnedBar)
 				.Add(fFindBar)
@@ -854,6 +925,11 @@ MainWindow::_SelectionChanged()
 	fEntry->SetText("");
 	if (!fPinnedBar->IsHidden())
 		fPinnedBar->Hide();
+	if (!fTopicField->IsHidden())
+		fTopicField->Hide();
+	fForum = false;
+	fTopic = 0;
+	_UpdateTopicItems();
 	fCanJoin = false;
 	fWriteBlocked = false;
 	fSecretChat = fCanStartSecret = fCanSendWhenOnline = false;
@@ -1346,6 +1422,42 @@ MainWindow::_SetWriteBlocked(bool blocked)
 }
 
 
+const BBitmap*
+MainWindow::_TopicIcon(const char* path, int32 format)
+{
+	if (path[0] == '\0')
+		return nullptr;
+	auto it = fTopicIcons.find(path);
+	if (it != fTopicIcons.end())
+		return it->second.get();
+	BBitmap* icon = nullptr;
+	if (format == 0)
+		icon = BTranslationUtils::GetBitmap(path);
+	else if (StickerPlayer* player = StickerPlayer::Open(path, format)) {
+		// An animated emoji: its first frame.
+		int32 side = (int32)TopicItem::IconSize() * 2;
+		if (const BBitmap* frame = player->Frame(side, side, system_time())) {
+			icon = new BBitmap(frame->Bounds(), B_RGBA32);
+			memcpy(icon->Bits(), frame->Bits(),
+				std::min(icon->BitsLength(), frame->BitsLength()));
+		}
+		delete player;
+	}
+	fTopicIcons[path].reset(icon);   // nullptr too: don't retry
+	return icon;
+}
+
+
+void
+MainWindow::_UpdateTopicItems()
+{
+	fNewTopicItem->SetEnabled(fForum);
+	fRenameTopicItem->SetEnabled(fForum && fTopic != 0);
+	fCloseTopicItem->SetEnabled(fForum && fTopic != 0);
+	fCloseTopicItem->SetLabel(fTopicClosed ? "Reopen topic" : "Close topic");
+}
+
+
 void
 MainWindow::_UpdateSecretMenu()
 {
@@ -1755,6 +1867,67 @@ MainWindow::MessageReceived(BMessage* message)
 				_UpdateSecretMenu();
 			}
 			break;
+		case kMsgTopics:
+		{
+			int64 chatId = message->GetInt64("chat_id", 0);
+			if (chatId != fOpenChat)
+				break;
+			int32 open = message->GetInt32("topic", 0);
+			fForum = true;
+			fTopic = open;
+			fTopicClosed = false;
+			fTopicName = "";
+			fTopicMenu->RemoveItems(0, fTopicMenu->CountItems(), true);
+			auto add = [&](const char* label, int32 topic, int32 color, const BBitmap* icon) {
+				BMessage* pick = new BMessage(kMsgOpenTopic);
+				pick->AddInt64("chat_id", chatId);
+				pick->AddInt32("topic", topic);
+				BMenuItem* item = color != 0 || icon != nullptr
+					? new TopicItem(label, pick, color, icon) : new BMenuItem(label, pick);
+				item->SetMarked(topic == open);
+				fTopicMenu->AddItem(item);
+			};
+			add("All messages", 0, 0, nullptr);
+			fTopicMenu->AddSeparatorItem();
+			const char* name;
+			for (int32 i = 0; message->FindString("name", i, &name) == B_OK; i++) {
+				int32 id = message->GetInt32("id", i, 0);
+				bool closed = message->GetBool("closed", i, false);
+				if (id == open) {
+					fTopicClosed = closed;
+					fTopicName = name;
+				}
+				BString label(name);
+				if (closed)
+					label << " (closed)";
+				if (int32 unread = message->GetInt32("unread", i, 0))
+					label << " (" << unread << ")";
+				add(label, id, message->GetInt32("color", i, 0),
+					_TopicIcon(message->GetString("icon", i, ""),
+						message->GetInt32("icon_format", i, 0)));
+			}
+			_UpdateTopicItems();
+			fTopicMenu->SetTargetForItems(be_app);
+			if (fTopicField->IsHidden())
+				fTopicField->Show();
+			break;
+		}
+		case kMsgTopicNameAsk:
+		{
+			bool rename = message->GetBool("rename", false);
+			(new TopicNameWindow(BMessenger(be_app), fOpenChat, rename ? fTopic : 0,
+				rename ? fTopicName.String() : "", Frame()))->Show();
+			break;
+		}
+		case kMsgCloseTopic:
+		{
+			BMessage close(kMsgCloseTopic);
+			close.AddInt64("chat_id", fOpenChat);
+			close.AddInt32("topic", fTopic);
+			close.AddBool("closed", !fTopicClosed);
+			be_app->PostMessage(&close);
+			break;
+		}
 		case kMsgSelectionChanged:
 			_SelectionChanged();
 			break;

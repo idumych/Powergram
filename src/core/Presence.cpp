@@ -97,6 +97,7 @@ Presence::Apply(const json& object, int64_t now)
 		const json& g = Field(object, "supergroup");
 		fSuperCounts[Int(g, "id")] = (int32_t)Int(g, "member_count");
 		fSuperMember[Int(g, "id")] = IsMemberStatus(Field(g, "status"));
+		fSuperForum[Int(g, "id")] = Bool(g, "is_forum");
 		return true;
 	}
 	if (type == "updateChatAction") {
@@ -108,7 +109,8 @@ Presence::Apply(const json& object, int64_t now)
 		if (kind.empty())
 			fActions[chat].erase(senderId);
 		else
-			fActions[chat][senderId] = {senderId, kind, now};
+			fActions[chat][senderId] = {senderId, kind, now,
+				(int32_t)Int(Field(object, "topic_id"), "forum_topic_id")};
 		return true;
 	}
 	return false;
@@ -144,6 +146,14 @@ Presence::Supergroup(int64_t chatId) const
 {
 	auto it = fSupergroup.find(chatId);
 	return it != fSupergroup.end() ? it->second : 0;
+}
+
+
+bool
+Presence::IsForum(int64_t chatId) const
+{
+	auto it = fSuperForum.find(Supergroup(chatId));
+	return it != fSuperForum.end() && it->second;
 }
 
 
@@ -190,14 +200,14 @@ Presence::IsChannel(int64_t chatId) const
 
 
 std::vector<Presence::Action>
-Presence::Actions(int64_t chatId, int64_t now) const
+Presence::Actions(int64_t chatId, int64_t now, int32_t topic) const
 {
 	std::vector<Action> out;
 	auto it = fActions.find(chatId);
 	if (it == fActions.end())
 		return out;
 	for (const auto& [sender, action] : it->second)
-		if (now - action.since <= 6)
+		if (now - action.since <= 6 && (topic == 0 || action.topic == topic))
 			out.push_back(action);
 	return out;
 }

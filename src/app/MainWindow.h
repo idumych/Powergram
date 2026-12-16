@@ -3,9 +3,11 @@
 // the open chat on the right (header, messages, entry).
 #pragma once
 
+#include <Bitmap.h>
 #include <Window.h>
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -67,6 +69,20 @@ private:
 	BStringView* fFindResult;
 	BStringView* fTitle;
 	BStringView* fSubtitle;     // "online", "Ann is typing…", "128 members"
+	BPopUpMenu* fTopicMenu;     // a forum's topics, and All messages
+	BMenuField* fTopicField;
+	// The open forum topic (0: all messages), for Chat > New topic and the like.
+	bool fForum = false;
+	int32 fTopic = 0;
+	bool fTopicClosed = false;
+	BString fTopicName;
+	BMenuItem* fNewTopicItem;
+	BMenuItem* fRenameTopicItem;
+	BMenuItem* fCloseTopicItem;
+	void _UpdateTopicItems();
+	// Topic icons by file, loaded once (nullptr: couldn't be).
+	std::map<std::string, std::unique_ptr<BBitmap>> fTopicIcons;
+	const BBitmap* _TopicIcon(const char* path, int32 format);
 	MessageView* fMessages;
 	BTextControl* fEntry;
 	BButton* fSendButton;
