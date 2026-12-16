@@ -69,7 +69,10 @@ login window), and the app's log is empty apart from the browser's own
 console lines. The browser Powergram opens inherits its output: WebPositive
 prints `Create <n>:<n>` and `MESSAGE <url>…` lines, NetPlus (VitruvianOS)
 `[vos:INF]`, `WPEWebProcess` and `url text BView::_InitData()` lines. Those
-come from the browser's binary, not Powergram's; anything else fails the check.
+come from the browser's binary, not Powergram's. On a Linux desktop without a
+system tray (the bare Openbox the AppImage is tested on), Powergram's one
+`Powergram: no Deskbar or tray for the unread count (…)` notice doesn't count
+either. Anything else fails the check.
 
 ### telegram-reachable
 
