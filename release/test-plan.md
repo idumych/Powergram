@@ -86,3 +86,14 @@ and opens WebPositive (the first time in this run); quit WebPositive.
 PASS when: OCR of the window shows "does not accept this API" (Telegram
 answered and rejected the made-up key, and the app showed it on the API key
 page), and `~/config/settings/Powergram/api_key` is gone (imported).
+
+### media-download-settings
+
+Haiku only (it needs `hey`; there's no window with the app menu before
+logging in). Steps: with the fresh state, start Powergram, quit WebPositive,
+then `hey Powergram shst` (kMsgShowSettings) opens Settings.
+
+PASS when: OCR of the Settings window shows "Download media automatically:"
+set to "Up to 10 MB" and the boxes "Photos", "Videos and video messages",
+"GIFs", "Voice messages" and "Files", with only Photos ticked (look at the
+screenshot). Then pick "Never" in that menu: all five boxes are greyed out.
