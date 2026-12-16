@@ -65,7 +65,11 @@ PASS when: within 10 s a WebPositive process runs with the URL
 Steps: the same start, with WebPositive quit.
 
 PASS when: OCR of the screen shows "Telegram API key" (the first page of the
-login window), and the app's log is empty.
+login window), and the app's log is empty apart from the browser's own
+console lines. The browser Powergram opens inherits its output: WebPositive
+prints `Create <n>:<n>` and `MESSAGE <url>…` lines, NetPlus (VitruvianOS)
+`[vos:INF]`, `WPEWebProcess` and `url text BView::_InitData()` lines. Those
+come from the browser's binary, not Powergram's; anything else fails the check.
 
 ### telegram-reachable
 
