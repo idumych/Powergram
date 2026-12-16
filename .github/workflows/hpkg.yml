@@ -1,0 +1,47 @@
+name: hpkg
+
+# The Haiku R1/beta6 x86_64 package (it installs on Renku OS too), built in a
+# real beta6 VM on a GitHub runner (cross-platform-actions). Run it by hand
+# before a release (gh workflow run hpkg.yml --ref <branch>) and test the
+# artifact on beta6 in QEMU before it ships; it is never attached to a release
+# here.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hpkg:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: App settings
+        id: app
+        run: |
+          . ./haiku-app.env
+          echo "file=$APP_CMD-$VERSION-$REVISION-x86_64.hpkg" >> "$GITHUB_OUTPUT"
+          echo "deps=$HPKG_BUILD_DEPS" >> "$GITHUB_OUTPUT"
+
+      - name: Build in Haiku R1/beta6
+        uses: cross-platform-actions/action@v1.6.0
+        with:
+          operating_system: haiku
+          version: r1beta6
+          architecture: x86-64
+          memory: 8G
+          cpu_count: 4
+          shell: bash
+          run: |
+            pkgman install -y gcc make haiku_devel ${{ steps.app.outputs.deps }}
+            sh packaging/build-hpkg.sh
+            ls -l ${{ steps.app.outputs.file }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hpkg-x86_64
+          path: ${{ steps.app.outputs.file }}
+          if-no-files-found: error
