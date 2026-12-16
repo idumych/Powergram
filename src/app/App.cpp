@@ -220,6 +220,7 @@ private:
 	std::map<int32_t, std::string> fFileTypes;  // documents' MIME types
 	std::set<int32_t> fProgressFiles;  // documents downloading in the open chat
 	std::set<int32_t> fHistoryFiles;   // files the open chat's rows show
+	std::set<int32_t> fAutoFiles;      // asked for only because Settings download media
 	bigtime_t fLastProgress = 0;
 
 	// Voice messages play here rather than in MediaPlayer.
@@ -886,6 +887,7 @@ App::_OpenChat(int64 id, bool latest, int32 topic)
 	fTyping.Reset();
 	fLoadingHistory = false;
 	fFiles.ForgetWanted();  // the old chat's photos that haven't started
+	fAutoFiles.clear();
 	fPlayWhenDownloaded.clear();
 	if (id == 0)
 		return;
@@ -1328,16 +1330,27 @@ App::_SendHistory()
 			r.waveform = media.waveform;
 			r.image = fFiles.Path(media.fileId).c_str();
 			// Fetch what's shown, newest first; a self-destructing photo
-			// only when it's opened.
-			if (!media.secret && r.image.IsEmpty())
+			// only when it's opened, any photo only if Settings allow.
+			bool photo = media.kind == pp::Media::kPhoto;
+			if (!media.secret && r.image.IsEmpty()
+				&& (!photo || fPrefs.AutoPhotos())) {
 				fFiles.Want(media.fileId, 1 + (int)std::min<size_t>(30, 30 * i / messages.size()));
-			// Animated stickers play once their file is here.
+				if (photo)
+					fAutoFiles.insert(media.fileId);
+			}
+			// Animated stickers play once their file is here; GIFs are
+			// videos, fetched only as Settings allow (else their still
+			// thumbnail shows, and a click fetches them).
+			bool gif = media.kind == pp::Media::kAnimation;
 			if (media.animationFileId != 0) {
 				r.animation = fFiles.Path(media.animationFileId).c_str();
 				r.animationFormat = media.animationFormat;
-				if (r.animation.IsEmpty())
+				if (r.animation.IsEmpty() && (!gif || fPrefs.AutoDownloads(media.kind, media.fileSize))) {
 					fFiles.Want(media.animationFileId,
 						1 + (int)std::min<size_t>(30, 30 * i / messages.size()));
+					if (gif)
+						fAutoFiles.insert(media.animationFileId);
+				}
 			}
 			// The file that's opened or saved: its name and, for a
 			// document's card, how much of it is here.
@@ -1347,8 +1360,10 @@ App::_SendHistory()
 			// Settings can fetch the whole video, file or voice message
 			// too, behind the thumbnails and only up to the size set.
 			if (path.empty() && file != media.fileId && !media.secret
-				&& fPrefs.AutoDownloads(media.fileSize))
+				&& fPrefs.AutoDownloads(media.kind, media.fileSize)) {
 				fFiles.Want(file, 1);
+				fAutoFiles.insert(file);
+			}
 			r.fileName = media.fileName.c_str();
 			if (r.fileName.IsEmpty() && !path.empty())
 				r.fileName = BPath(path.c_str()).Leaf();
@@ -1415,6 +1430,11 @@ App::_OpenMedia(int64 chatId, int64 messageId, int32 where)
 	int32 file = m->media.fullFileId != 0 ? m->media.fullFileId : m->media.fileId;
 	if (file == 0)
 		return;
+	// A photo Settings didn't fetch: its bubble fills in too.
+	if (m->media.kind == pp::Media::kPhoto && fFiles.Path(m->media.fileId).empty()) {
+		fFiles.Want(m->media.fileId, 32);
+		_StartDownloads();
+	}
 	if (m->media.kind == pp::Media::kVoice) {
 		// A click plays it, or stops it when it's the one playing; listening
 		// marks it as listened to for the sender.
@@ -2919,7 +2939,15 @@ App::MessageReceived(BMessage* message)
 			fSettings.Save();
 			fMain->PostMessage(message);  // the text size
 			_UpdateDeskbar();
-			_FlushHistory();  // automatic downloads, if they were just turned on
+			// Automatic downloads: those not started yet are dropped, and
+			// the history asks again for what the new setting allows.
+			// Not a file clicked to open, save or play meanwhile.
+			for (int32_t id : fAutoFiles)
+				if (!fOpenWhenDownloaded.count(id) && !fSaveWhenDownloaded.count(id)
+					&& !fPlayWhenDownloaded.count(id))
+					fFiles.Unwant(id);
+			fAutoFiles.clear();
+			_FlushHistory();
 			break;
 
 		case kMsgDeskbarHello:

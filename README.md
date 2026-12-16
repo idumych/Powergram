@@ -78,8 +78,10 @@ made-up data so far.
   the Sounds preferences: "Powergram new message", "Powergram private
   message" and "Powergram name mentioned"), text size, where photos and
   videos open, and whether media downloads by itself (Settings > Download
-  media automatically: videos, files and voice messages in the chat you're
-  reading are fetched before you click them, up to the size you choose)
+  media automatically: videos, GIFs, files and voice messages in the chat
+  you're reading are fetched before you click them, up to the size you
+  choose, with a check box for each kind; photos are on by default, and
+  when off they show a blurred preview until clicked; stickers always load)
 - Touch screens: drag the chat list, chats, pickers and other lists with a
   finger, as on a phone: they keep moving after a flick and stretch at the
   ends (Settings > Scroll by dragging also offers it for the mouse); a tap
@@ -97,7 +99,8 @@ made-up data so far.
   stickers play, both Lottie (.tgs, drawn by Powergram itself) and video
   (.webm, with libvpx) ones, in chats and as the first frame in the picker;
   GIFs play by themselves in the chat (with FFmpeg's libavcodec, if it's
-  installed), and a click opens them as usual; spoilers and
+  installed, and if Settings > Download media automatically fetches them),
+  and a click opens them as usual; spoilers and
   self-destructing photos
 - Sending text, photos, videos (MP4 and QuickTime, with their size and
   length), GIFs (as GIFs, which keep moving), files (file panel or drag and

@@ -643,6 +643,10 @@ TestMedia()
 	// A download that stopped (network error) frees its slot too.
 	files.Apply({{"@type", "updateFile"}, {"file", File(6)}});
 	CHECK(files.Active() == 0);
+	// A request dropped before it started (Settings stopped downloading it).
+	files.Want(9, 3);
+	files.Unwant(9);
+	CHECK(!files.Downloading(9) && files.TakeDownloads().empty());
 	CHECK(request::Download(1, 99)["priority"] == 32);
 	CHECK(request::OpenContent(42, 1)["@type"] == "openMessageContent");
 	json info = {{"reactions", {{"reactions", json::array({

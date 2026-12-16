@@ -40,6 +40,8 @@ public:
 
 	// Drops requests that haven't started (another chat was opened).
 	void ForgetWanted() { fWanted.clear(); }
+	// Drops one request that hasn't started.
+	void Unwant(int32_t fileId) { fWanted.erase(fileId); }
 
 	void Clear();
 	int Active() const { return (int)fActive.size(); }

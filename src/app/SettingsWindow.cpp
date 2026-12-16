@@ -11,6 +11,7 @@
 
 #include <cstdint>
 
+#include "../core/ChatHistory.h"
 #include "Messages.h"
 
 namespace {
@@ -32,13 +33,29 @@ const char* kDragScroll[] = {"With a touch screen", "With a touch screen or the 
 const char* kAutoDownload[] = {"Never", "Up to 10 MB", "Up to 100 MB", "Any size"};
 const int64 kAutoLimits[] = {0, 10 * 1024 * 1024, 100 * 1024 * 1024, INT64_MAX};
 const int32 kAutoDownloadCount = 4;
+// The check boxes under it, in kAuto* bit order, and where each sits in
+// their grid (column, row).
+const char* kAutoTypes[] = {"Photos", "Videos and video messages", "GIFs",
+	"Voice messages", "Files"};
+const int32 kAutoTypeCell[][2] = {{0, 0}, {0, 1}, {1, 0}, {1, 1}, {0, 2}};
 
 } // namespace
 
 
 bool
-AppSettings::AutoDownloads(int64 fileSize) const
+AppSettings::AutoDownloads(int32 mediaKind, int64 fileSize) const
 {
+	int32 type;
+	switch (mediaKind) {
+		case pp::Media::kPhoto: type = kAutoPhotos; break;
+		case pp::Media::kVideo:
+		case pp::Media::kVideoNote: type = kAutoVideos; break;
+		case pp::Media::kAnimation: type = kAutoGifs; break;
+		case pp::Media::kVoice: type = kAutoVoice; break;
+		default: type = kAutoFiles;
+	}
+	if ((autoTypes & type) == 0)
+		return false;
 	if (autoDownload <= 0 || autoDownload >= kAutoDownloadCount)
 		return false;
 	int64 limit = kAutoLimits[autoDownload];
@@ -58,6 +75,7 @@ AppSettings::ToMessage(BMessage* message) const
 	message->AddBool("media_in_app", mediaInApp);
 	message->AddInt32("drag_scroll", dragScroll);
 	message->AddInt32("auto_download", autoDownload);
+	message->AddInt32("auto_download_types", autoTypes);
 }
 
 
@@ -73,7 +91,17 @@ AppSettings::FromMessage(const BMessage* message)
 	s.deskbarStay = message->GetBool("deskbar_stay", true);
 	s.mediaInApp = message->GetBool("media_in_app", false);
 	s.dragScroll = message->GetInt32("drag_scroll", 0);
-	s.autoDownload = message->GetInt32("auto_download", 0);
+	s.autoDownload = message->GetInt32("auto_download", s.autoDownload);
+	if (message->HasInt32("auto_download_types"))
+		s.autoTypes = message->GetInt32("auto_download_types", s.autoTypes);
+	else if (message->HasInt32("auto_download")) {
+		// Saved before the check boxes, when photos always loaded and the
+		// menu was for the rest.
+		if (s.autoDownload == 0)
+			s.autoDownload = 1;
+		else
+			s.autoTypes = kAutoAll;
+	}
 	return s;
 }
 
@@ -115,8 +143,15 @@ SettingsWindow::SettingsWindow(BMessenger app, const AppSettings& current)
 		autoDownload->AddItem(new BMenuItem(kAutoDownload[i], new BMessage(kMsgChanged)));
 	fAutoDownload = new BMenuField("auto download", "Download media automatically:",
 		autoDownload);
-	fAutoDownload->SetToolTip("Fetch the videos, files and voice messages in the chat "
-		"you're reading before you click them");
+	fAutoDownload->SetToolTip("Fetch the photos, videos, GIFs, files and voice messages "
+		"in the chat you're reading before you click them");
+	for (int32 i = 0; i < 5; i++)
+		fAutoTypes[i] = new BCheckBox(kAutoTypes[i], kAutoTypes[i], new BMessage(kMsgChanged));
+	fAutoTypes[0]->SetToolTip("Off: a blurred preview until you click it");
+	BLayoutBuilder::Grid<> autoTypes(B_USE_DEFAULT_SPACING, 0);
+	autoTypes.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0);
+	for (int32 i = 0; i < 5; i++)
+		autoTypes.Add(fAutoTypes[i], kAutoTypeCell[i][0], kAutoTypeCell[i][1]);
 	BStringView* soundHint = new BStringView("sound hint",
 		"The sounds are chosen in the Sounds preferences.");
 	soundHint->SetHighUIColor(B_PANEL_TEXT_COLOR, B_DARKEN_2_TINT);
@@ -145,6 +180,10 @@ SettingsWindow::SettingsWindow(BMessenger app, const AppSettings& current)
 			.AddMenuField(fMediaOpen, 0, 1)
 			.AddMenuField(fDragScroll, 0, 2)
 			.AddMenuField(fAutoDownload, 0, 3)
+		.End()
+		.AddGroup(B_HORIZONTAL, 0)
+			.Add(autoTypes.View())
+			.AddGlue()
 		.End()
 		.AddGroup(B_HORIZONTAL)
 			.Add(fDefaultsButton)
@@ -178,6 +217,10 @@ SettingsWindow::_Show(const AppSettings& s)
 		item->SetMarked(true);
 	if (BMenuItem* item = fAutoDownload->Menu()->ItemAt(s.autoDownload))
 		item->SetMarked(true);
+	for (int32 i = 0; i < 5; i++) {
+		fAutoTypes[i]->SetValue((s.autoTypes & (1 << i)) != 0);
+		fAutoTypes[i]->SetEnabled(s.autoDownload != 0);
+	}
 	fRevertButton->SetEnabled(!(s == fRevert));
 	fDefaultsButton->SetEnabled(!(s == AppSettings()));
 }
@@ -200,6 +243,10 @@ SettingsWindow::_Read() const
 	s.dragScroll = marked != nullptr ? fDragScroll->Menu()->IndexOf(marked) : 0;
 	marked = fAutoDownload->Menu()->FindMarked();
 	s.autoDownload = marked != nullptr ? fAutoDownload->Menu()->IndexOf(marked) : 0;
+	s.autoTypes = 0;
+	for (int32 i = 0; i < 5; i++)
+		if (fAutoTypes[i]->Value() == B_CONTROL_ON)
+			s.autoTypes |= 1 << i;
 	return s;
 }
 
