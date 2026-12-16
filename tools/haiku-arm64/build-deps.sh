@@ -32,7 +32,8 @@ fetch https://github.com/tdlib/td/archive/$TD_REV.tar.gz tdlib.tar.gz \
 	b0837cd880a6de8d45abdfd5024fe0f042c100eb5f241a5f185ba65579acfc32
 fetch https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz \
 	openssl.tar.gz 603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
-fetch https://zlib.net/fossils/zlib-1.3.1.tar.gz zlib.tar.gz \
+# zlib's own GitHub release: zlib.net gave CI runners something else.
+fetch https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz zlib.tar.gz \
 	9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
 fetch https://ftp.gnu.org/gnu/gperf/gperf-3.1.tar.gz gperf.tar.gz \
 	588546b945bba4b70b6a3a616e80b4ab466e3f33024a352fc2198112cdbb3ae2
