@@ -16,6 +16,7 @@ From [Releases](https://github.com/idumych/Powergram/releases):
 - Haiku and Renku OS (x86_64): `pkgman install ./powergram-0.2.20-1-x86_64.hpkg`
 - Renku OS (arm64): `pkgman install ./powergram-0.2.20-1-arm64.hpkg`
 - VitruvianOS 0.7 (amd64): `sudo apt install ./powergram_0.2.20-1_amd64.deb`
+  (`_arm64.deb` on ARM, untested)
 - Linux (x86_64 or aarch64, glibc 2.39 or newer, X11 or Wayland):
   `chmod +x Powergram-0.2.20-x86_64.AppImage && ./Powergram-0.2.20-x86_64.AppImage`
   (`-aarch64` on ARM)
@@ -212,8 +213,8 @@ The same window on Linux (X11), with the emoji picker in Noto Color Emoji.
 | Platform | State |
 |---|---|
 | Renku OS / Haiku R1/beta6, x86_64 | Builds and runs; the package is built in CI on Haiku R1/beta6 |
-| Renku OS arm64 | Preview. Tested on Renku arm64 installed onto a 20 GiB disk in an emulated machine, not on real hardware: installing, the API key page, my.telegram.org opening in WebPositive, a Paper Plane settings folder moving over, a made-up key reaching Telegram and being rejected, and quitting. Built against Renku's arm64 packages, with voice messages, videos and pictures (Opus, libogg and the translators come from its repositories); no emoji font for arm64 yet |
-| VitruvianOS 0.7, amd64 (`.deb`) | Preview. Tested on VitruvianOS 0.7.0 installed onto a 20 GiB disk in a VM: installing with apt, the app signature, a Paper Plane settings folder moving over, the API key page, my.telegram.org opening in NetPlus, a made-up key reaching Telegram and being rejected, the Deskbar icon, and quitting. Voice messages open in the system's player and can't be recorded, and videos, video stickers and the sounds aren't available there. No package for arm64: there's no VitruvianOS arm64 machine to test it on |
+| Renku OS arm64 | Preview. Tested on Renku's arm64 nightly in an emulated machine, booted from a fresh copy of its image (an image boots only once, RenkuOS/Source#480), not on real hardware: installing, the API key page, my.telegram.org opening in WebPositive, a Paper Plane settings folder moving over, a made-up key reaching Telegram and being rejected, and quitting. Built against Renku's arm64 packages, with voice messages, videos and pictures (Opus, libogg and the translators come from its repositories); no emoji font for arm64 yet |
+| VitruvianOS 0.7, amd64 and arm64 (`.deb`) | Preview. Tested on VitruvianOS 0.7.0 installed onto a 20 GiB disk in a VM: installing with apt, the app signature, a Paper Plane settings folder moving over, the API key page, my.telegram.org opening in NetPlus, a made-up key reaching Telegram and being rejected, and quitting. Voice messages open in the system's player and can't be recorded, and videos, video stickers and the sounds aren't available there. The arm64 package was only checked as a package, never installed or run: there's no working VitruvianOS arm64 machine to test it on |
 | Linux, x86_64 and aarch64 (AppImage, built with Hokku) | Preview: the login, the main window and the pickers run under X11 here, and CI starts both AppImages under X11 and Wayland. Not yet used with a real account. Voice messages and videos open in the desktop's player |
 
 ## Building
