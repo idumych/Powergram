@@ -22,6 +22,7 @@
 #include <TimeFormat.h>
 #include <DateFormat.h>
 #include <Notification.h>
+#include <PropertyInfo.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -83,6 +84,25 @@ using pp::json;
 // window opens anyway and says so. Generous: an emulated machine is slow.
 static const bigtime_t kAuthTimeout = 20000000;
 
+// hey's view of the app: hey Powergram getsuites lists these.
+static property_info kScriptProperties[] = {
+	{"UnreadCount", {B_GET_PROPERTY}, {B_DIRECT_SPECIFIER},
+		"get UnreadCount: chats with unread messages, as the Deskbar icon counts them.",
+		0, {B_INT32_TYPE}, {}, {}},
+	{"Chat", {B_COUNT_PROPERTIES}, {B_DIRECT_SPECIFIER},
+		"count Chat: chats in the main list.",
+		0, {B_INT32_TYPE}, {}, {}},
+	{"Chat", {B_GET_PROPERTY, B_EXECUTE_PROPERTY}, {B_INDEX_SPECIFIER, B_NAME_SPECIFIER},
+		"get Chat 0 or Chat \"name\": its name (0 is the top of the list); "
+		"do Chat …: opens it.",
+		0, {B_STRING_TYPE}, {}, {}},
+	{"Message", {B_SET_PROPERTY}, {B_DIRECT_SPECIFIER},
+		"set Message of Chat … to \"text\": sends the text to the chat.",
+		0, {0}, {}, {}},
+	{}
+};
+
+
 // A photo, video or file asked to open, while it downloads.
 struct OpenRequest {
 	int32_t file = 0;
@@ -103,6 +123,9 @@ public:
 	bool QuitRequested() override;
 	void RefsReceived(BMessage* message) override;
 	void AboutRequested() override;
+	BHandler* ResolveSpecifier(BMessage* message, int32 index, BMessage* specifier,
+		int32 form, const char* property) override;
+	status_t GetSupportedSuites(BMessage* data) override;
 
 private:
 	pp::TdParams _Params() const;
@@ -118,6 +141,8 @@ private:
 		fClient->Send(request, urgent);
 	}
 	void _CloseWindows();
+	// hey's get/set/count/do of kScriptProperties; false if not one of ours.
+	bool _Script(BMessage* message);
 	// Opens a chat at its first unread message, or with `latest` at the end;
 	// in a forum, only forum topic `topic` if that isn't 0.
 	void _OpenChat(int64 id, bool latest = false, int32 topic = 0);
@@ -3415,9 +3440,108 @@ App::MessageReceived(BMessage* message)
 			PostMessage(B_QUIT_REQUESTED);
 			break;
 
+		case B_GET_PROPERTY:
+		case B_SET_PROPERTY:
+		case B_COUNT_PROPERTIES:
+		case B_EXECUTE_PROPERTY:
+			if (_Script(message))
+				break;
+			BApplication::MessageReceived(message);
+			break;
+
 		default:
 			BApplication::MessageReceived(message);
 	}
+}
+
+
+BHandler*
+App::ResolveSpecifier(BMessage* message, int32 index, BMessage* specifier,
+	int32 form, const char* property)
+{
+	// _Script reads the specifiers itself (Message of Chat …).
+	if (strcmp(property, "UnreadCount") == 0 || strcmp(property, "Chat") == 0)
+		return this;
+	return BApplication::ResolveSpecifier(message, index, specifier, form, property);
+}
+
+
+status_t
+App::GetSupportedSuites(BMessage* data)
+{
+	data->AddString("suites", "suite/vnd.powergram");
+	BPropertyInfo info(kScriptProperties);
+	data->AddFlat("messages", &info);
+	return BApplication::GetSupportedSuites(data);
+}
+
+
+bool
+App::_Script(BMessage* message)
+{
+	int32 index;
+	BMessage specifier;
+	int32 form;
+	const char* property;
+	if (message->GetCurrentSpecifier(&index, &specifier, &form, &property) != B_OK
+		|| (strcmp(property, "UnreadCount") != 0 && strcmp(property, "Chat") != 0))
+		return false;
+	// "set Message of Chat …": Message is the specifier under Chat.
+	BMessage inner;
+	const char* innerProperty = index > 0
+		&& message->FindMessage("specifiers", index - 1, &inner) == B_OK
+		? inner.GetString("property", "") : "";
+
+	BMessage reply(B_REPLY);
+	status_t status = B_OK;
+	std::vector<pp::Chat> chats = fChats.Sorted("main");
+	const pp::Chat* chat = nullptr;
+	if (form == B_INDEX_SPECIFIER) {
+		int32 i = specifier.GetInt32("index", -1);
+		if (i >= 0 && i < (int32)chats.size())
+			chat = &chats[i];
+	} else if (form == B_NAME_SPECIFIER) {
+		const char* name = specifier.GetString("name", "");
+		for (const pp::Chat& c : chats) {
+			if (strcasecmp(c.title.c_str(), name) == 0) {
+				chat = &c;
+				break;
+			}
+		}
+	}
+
+	bool ready = fAuth != nullptr && fAuth->State().step == AuthStep::Ready;
+	if (strcmp(property, "UnreadCount") == 0 && message->what == B_GET_PROPERTY)
+		reply.AddInt32("result", fChats.UnreadChats(_Hidden()));
+	else if (form == B_DIRECT_SPECIFIER && message->what == B_COUNT_PROPERTIES)
+		reply.AddInt32("result", (int32)chats.size());
+	else if (form == B_DIRECT_SPECIFIER)
+		status = B_BAD_SCRIPT_SYNTAX;
+	else if (chat == nullptr)
+		status = !ready ? B_NOT_ALLOWED
+			: form == B_INDEX_SPECIFIER ? B_BAD_INDEX : B_NAME_NOT_FOUND;
+	else if (strcmp(innerProperty, "Message") == 0 && message->what == B_SET_PROPERTY) {
+		const char* text = message->GetString("data", "");
+		if (text[0] == '\0')
+			status = B_BAD_VALUE;
+		else
+			_Send(pp::request::SendText(chat->id, text));
+	} else if (innerProperty[0] == '\0' && message->what == B_GET_PROPERTY)
+		reply.AddString("result", chat->title.c_str());
+	else if (innerProperty[0] == '\0' && message->what == B_EXECUTE_PROPERTY) {
+		_ShowChat(chat->id);
+		fMain->Activate();
+	} else
+		status = B_BAD_SCRIPT_SYNTAX;
+
+	if (status != B_OK) {
+		reply.what = B_MESSAGE_NOT_UNDERSTOOD;
+		reply.AddString("message", status == B_NOT_ALLOWED
+			? "Powergram is not logged in." : strerror(status));
+	}
+	reply.AddInt32("error", status);
+	message->SendReply(&reply);
+	return true;
 }
 
 
