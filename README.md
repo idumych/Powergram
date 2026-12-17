@@ -10,15 +10,15 @@ It talks to Telegram through [TDLib](https://github.com/tdlib/td), Telegram's
 own client library, and keeps Paper Plane's layout: the chat list on the left,
 the open chat on the right.
 
-**Preview.** Version 0.2.20 is a preview for Haiku, Renku OS, VitruvianOS and Linux.
+**Preview.** Version 0.2.21 is a preview for Haiku, Renku OS, VitruvianOS and Linux.
 From [Releases](https://github.com/idumych/Powergram/releases):
 
-- Haiku and Renku OS (x86_64): `pkgman install ./powergram-0.2.20-1-x86_64.hpkg`
-- Renku OS (arm64): `pkgman install ./powergram-0.2.20-1-arm64.hpkg`
-- VitruvianOS 0.7 (amd64): `sudo apt install ./powergram_0.2.20-1_amd64.deb`
+- Haiku and Renku OS (x86_64): `pkgman install ./powergram-0.2.21-1-x86_64.hpkg`
+- Renku OS (arm64): `pkgman install ./powergram-0.2.21-1-arm64.hpkg`
+- VitruvianOS 0.7 (amd64): `sudo apt install ./powergram_0.2.21-1_amd64.deb`
   (`_arm64.deb` on ARM, untested)
 - Linux (x86_64 or aarch64, glibc 2.39 or newer, X11 or Wayland):
-  `chmod +x Powergram-0.2.20-x86_64.AppImage && ./Powergram-0.2.20-x86_64.AppImage`
+  `chmod +x Powergram-0.2.21-x86_64.AppImage && ./Powergram-0.2.21-x86_64.AppImage`
   (`-aarch64` on ARM)
 
 The app was called Paper Plane for Haiku up to 0.1.0; Powergram replaces

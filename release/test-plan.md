@@ -97,3 +97,47 @@ PASS when: OCR of the Settings window shows "Download media automatically:"
 set to "Up to 10 MB" and the boxes "Photos", "Videos and video messages",
 "GIFs", "Voice messages" and "Files", with only Photos ticked (look at the
 screenshot). Then pick "Never" in that menu: all five boxes are greyed out.
+
+## Haiku-only checks (0.2.21)
+
+Recorded in `haiku.txt` as `CHECK <name> PASS`, not in `FEATURE_CHECKS`:
+the gate wants every one of those to pass on Linux too, and these need
+Tracker, the Desktop or `hey`. All run logged out, with the fresh state.
+
+### scripting
+
+Steps: start Powergram, quit WebPositive.
+
+PASS when: `hey Powergram getsuites` lists `suite/vnd.powergram` with
+UnreadCount, Chat and Message; `hey Powergram get UnreadCount` answers
+`"result" (B_INT32_TYPE) : 0`; `hey Powergram get Chat 0` answers
+"Powergram is not logged in."
+
+### tracker-addon
+
+Steps: create `/tmp/pgt/note.txt`, open `/tmp/pgt` in Tracker, quit
+Powergram, right-click the file, open Add-ons.
+
+PASS when: OCR of the menu shows "Powergram…"; clicking it starts
+Powergram (`ps` shows it within 10 s).
+
+### replicant
+
+Steps: `hey Powergram shst` (Settings). The window shows the icon with a
+handle and "Drag the handle to the Desktop…"; drag the handle to an empty
+part of the Desktop. Quit Powergram, then `hey Tracker quit` and start
+`/system/Tracker` again.
+
+PASS when: the icon is on the Desktop after the Tracker restart, with
+Powergram not running (look at the screenshot), and
+`catattr BEOS:APP_SIG /boot/system/add-ons/Powergram/PowergramDeskbar`
+shows `application/x-vnd.powergram-deskbar`. Then remove the replicant
+(its handle's menu, Remove replicant).
+
+### file-types
+
+Steps: after Powergram has run once.
+
+PASS when: `~/config/settings/mime_db/application/x-vnd.be.url.tg` and
+`x-vnd.powergram-chat` have `META:PREF_APP` (catattr) `application/x-vnd.powergram`,
+and `lsindex` lists `Powergram:chat`, `Powergram:from` and `Powergram:unread`.
