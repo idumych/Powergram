@@ -289,6 +289,14 @@ private:
 	int64 fPickerSet = -1;
 	std::unique_ptr<pp::ChatHistory> fHistory;   // the open chat, if any
 	std::vector<pp::Topic> fTopics;   // the open chat's forum topics
+	// Asks for one of the open forum's topics again, unless that's already
+	// on its way: a busy forum would otherwise ask once per new message.
+	void _AskTopic(int32 topic)
+	{
+		if (fTopicsAsked.insert(topic).second)
+			_Send(pp::request::GetTopic(fHistory->ChatId(), topic));
+	}
+	std::set<int32> fTopicsAsked;
 	// Topic icons (custom emoji) by emoji id, those asked for, and their
 	// files being downloaded.
 	std::map<int64, pp::StickerItem> fTopicIcons;
@@ -605,7 +613,8 @@ App::_HandleObject(const json& object)
 		if (type == "error") {
 			int32 id = atoi(extra.c_str() + 9);
 			fFiles.DownloadFailed(id);
-			bool asked = fOpenWhenDownloaded.erase(id) + fSaveWhenDownloaded.erase(id) > 0;
+			bool asked = fOpenWhenDownloaded.erase(id) + fSaveWhenDownloaded.erase(id)
+				+ fPlayWhenDownloaded.erase(id) > 0;
 			if (asked) {
 				BString text("Could not download the file. ");
 				text << pp::AuthFlow::ErrorText(object).c_str();
@@ -665,11 +674,14 @@ App::_HandleObject(const json& object)
 	if (type == "updateForumTopic" && fHistory != nullptr) {
 		// Read state changed: the topic again, for its unread count.
 		if (pp::Int(object, "chat_id") == fHistory->ChatId())
-			_Send(pp::request::GetTopic(fHistory->ChatId(),
-				(int32)pp::Int(object, "forum_topic_id")));
+			_AskTopic((int32)pp::Int(object, "forum_topic_id"));
 		return;
 	}
 	if (extra.rfind("topic:", 0) == 0) {
+		// "topic:<chat>:<topic>": answered, so it may be asked for again.
+		size_t colon = extra.find(':', 6);
+		if (colon != std::string::npos)
+			fTopicsAsked.erase(atoi(extra.c_str() + colon + 1));
 		if (type == "forumTopic" && fHistory != nullptr
 			&& fHistory->ChatId() == atoll(extra.c_str() + 6)) {
 			_SetTopic(pp::ParseTopic(object));
@@ -916,7 +928,7 @@ App::_HandleObject(const json& object)
 		const json& m = pp::Field(object, "message");
 		int32 topic = (int32)pp::Int(pp::Field(m, "topic_id"), "forum_topic_id");
 		if (pp::Int(m, "chat_id") == fHistory->ChatId() && topic != 0)
-			_Send(pp::request::GetTopic(fHistory->ChatId(), topic));
+			_AskTopic(topic);
 	}
 	if (fHistory != nullptr && fHistory->Apply(object)) {
 		bool newMessage = type == "updateNewMessage";
@@ -952,8 +964,10 @@ App::_OpenChat(int64 id, bool latest, int32 topic)
 	if (id == 0)
 		return;
 
-	if (!sameChat)
+	if (!sameChat) {
 		fTopics.clear();
+		fTopicsAsked.clear();
+	}
 	fHistory = std::make_unique<pp::ChatHistory>(id, topic);
 	fPinned = pp::PinnedMessages(id);
 	_SendPinned();   // none until they come
@@ -2690,9 +2704,10 @@ App::_FlushChats()
 	BMessage list(kMsgChatList);
 	std::vector<pp::Chat> chats = fChats.Sorted(fShownList);
 	// A chat opened from a link that isn't in this list: first, for now.
-	if (fExtraChat != 0 && fChats.Find(fExtraChat) != nullptr
+	bool extraShown = fExtraChat != 0 && fChats.Find(fExtraChat) != nullptr
 		&& std::none_of(chats.begin(), chats.end(),
-			[&](const pp::Chat& c) { return c.id == fExtraChat; }))
+			[&](const pp::Chat& c) { return c.id == fExtraChat; });
+	if (extraShown)
 		chats.insert(chats.begin(), *fChats.Find(fExtraChat));
 	const pp::ChatList::Hidden hidden = _Hidden();
 	for (const pp::Chat& c : chats) {
@@ -2723,8 +2738,14 @@ App::_FlushChats()
 	_StartDownloads();
 	// The main list on disk, without message text that's kept from
 	// notifications, ignored or secret.
+	// The list on screen is often the main one: not sorted twice then.
+	std::vector<pp::Chat> mainList;
+	if (fShownList != "main")
+		mainList = fChats.Sorted("main");
 	std::vector<ChatFile> files;
-	for (const pp::Chat& c : fChats.Sorted("main")) {
+	for (const pp::Chat& c : fShownList == "main" ? chats : mainList) {
+		if (extraShown && c.id == fExtraChat)
+			continue;   // shown for now, not in the list
 		ChatFile file;
 		file.id = c.id;
 		file.title = c.title;

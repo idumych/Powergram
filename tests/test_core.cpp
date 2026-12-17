@@ -376,7 +376,7 @@ TestForumTopics()
 	CHECK(icon.customEmojiId == 5312536423851630001LL && icon.unread == 2);
 	CHECK(request::TopicIcons({icon.customEmojiId})["custom_emoji_ids"][0]
 		== 5312536423851630001LL);
-	CHECK(request::GetTopic(42, 4)["@extra"] == "topic:42");
+	CHECK(request::GetTopic(42, 4)["@extra"] == "topic:42:4");
 
 	// Pages: the next one from the reply's offsets, none after the last.
 	json page = {{"topics", json::array({json::object()})}, {"next_offset_date", 50},

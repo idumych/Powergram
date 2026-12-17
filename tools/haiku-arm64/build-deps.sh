@@ -23,7 +23,8 @@ TARGET=aarch64-unknown-haiku
 HP=https://raw.githubusercontent.com/haikuports/haikuports/08e57dd6f64df6474c893c2faa3fb2085a3be700
 say() { printf '\n== %s\n' "$*"; }
 
-TD_REV=022d60202e446ad1287b9fb68e687c8a0760788b
+# The AppImage's and the .deb's TDLib too: one revision for every build.
+TD_REV=$(sed -n 's/^TD_REV=//p' "$HERE/../../packaging/appimage/build-tdlib.sh")
 fetch() {   # url file sha256
 	[ -s "$SRC/$2" ] || curl -fsSL -o "$SRC/$2" "$1"
 	echo "$3  $SRC/$2" | sha256sum -c --quiet

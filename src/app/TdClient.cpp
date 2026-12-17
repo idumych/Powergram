@@ -17,6 +17,7 @@ TdClient::TdClient(BMessenger target)
 	fWantNewInstance(true),
 	fQuit(false),
 	fClosed(false),
+	fDiscard(false),
 	fThread(-1)
 {
 }
@@ -55,6 +56,7 @@ TdClient::NewInstance()
 bool
 TdClient::WaitClosed(bigtime_t timeout)
 {
+	fDiscard = true;
 	const bigtime_t end = system_time() + timeout;
 	while (!fClosed && system_time() < end)
 		snooze(20000);
@@ -124,6 +126,8 @@ TdClient::_Run()
 			&& pp::Type(pp::Field(object, "authorization_state"))
 				== "authorizationStateClosed")
 			fClosed = true;
+		if (fDiscard)
+			continue;
 		// Parsed once: the app takes the object (and deletes it).
 		pp::json* parsed = new pp::json(std::move(object));
 		BMessage message(kMsgTdObject);
@@ -131,7 +135,7 @@ TdClient::_Run()
 		// Waits for room in the app's port, but not past quitting: a quitting
 		// app stops reading it, and the destructor waits for this thread.
 		status_t status = B_TIMED_OUT;
-		while (!fQuit && (status = fTarget.SendMessage(&message, (BHandler*)nullptr,
+		while (!fQuit && !fDiscard && (status = fTarget.SendMessage(&message, (BHandler*)nullptr,
 				100000)) == B_TIMED_OUT) {
 		}
 		if (status != B_OK)

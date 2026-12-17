@@ -23,7 +23,8 @@ if [ -f "$ATTRS" ] && [ -s "$APP" ] \
 		# puts the attributes on the real binary.
 		( cd "$_tmp" && getfattr --absolute-names -d -m '^user\.beos\.' \
 				-e hex system/apps/@APP_NAME@ ) \
-			| ( cd / && setfattr --restore=- ) || true
+			| ( cd / && setfattr --restore=- ) \
+			|| echo "@APP_NAME@: could not set the app's attributes (signature, icon)" >&2
 	fi
 	rm -rf "$_tmp"
 fi

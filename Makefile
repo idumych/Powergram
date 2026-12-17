@@ -269,8 +269,17 @@ $(BUILD)/%.o: %.cpp
 $(BUILD)/test_core: $(CORE_OBJS) $(BUILD)/tests/test_core.o
 	$(CXX) -o $@ $^ -lz
 
-test: $(BUILD)/test_core
+test: $(BUILD)/test_core version-check
 	$(BUILD)/test_core
+
+# The version is in haiku-app.env and the .rdef (app_version, long_info):
+# Get Info would show one, the package and Telegram's device list the other.
+version-check:
+	@v="$$(sed -n 's/.*major *= *\([0-9]*\).*/\1/p' src/app/Powergram.rdef).$$(sed -n \
+		's/.*middle *= *\([0-9]*\).*/\1/p' src/app/Powergram.rdef).$$(sed -n \
+		's/.*minor *= *\([0-9]*\).*/\1/p' src/app/Powergram.rdef)"; \
+	[ "$$v" = "$(APP_VERSION)" ] && grep -q "Powergram $(APP_VERSION)," src/app/Powergram.rdef \
+		|| { echo "version: haiku-app.env says $(APP_VERSION), Powergram.rdef $$v (or its long_info)"; exit 1; }
 
 # The login QR code read back by a real QR reader (needs zbarimg).
 qr-check: $(BUILD)/qr_dump
@@ -286,7 +295,7 @@ clean:
 
 -include $(CORE_OBJS:.o=.d) $(APP_OBJS:.o=.d) $(BUILD)/tests/test_core.d
 
-.PHONY: all test qr-check clean bench live-scroll pickers-demo mockup voice_play video-playback-test media-viewer-demo
+.PHONY: version-check all test qr-check clean bench live-scroll pickers-demo mockup voice_play video-playback-test media-viewer-demo
 
 voice_play: $(BUILD)/voice_play
 $(BUILD)/voice_play: $(BUILD)/tests/voice_play.o $(BUILD)/src/app/VoicePlayer.o

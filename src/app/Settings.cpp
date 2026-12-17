@@ -68,12 +68,19 @@ Settings::_ImportApiKeyFile()
 		text.CopyInto(line, start, end - start);
 		start = end + 1;
 		line.Trim();
+		// "api_hash=…" before "api_id=…" goes by its name; plain values by
+		// their order (a hash can start with digits).
+		BString name;
 		int32 equals = line.FindFirst('=');
-		if (equals >= 0)
+		if (equals >= 0) {
+			line.CopyInto(name, 0, equals);
 			line.Remove(0, equals + 1).Trim();
+		}
 		if (line.IsEmpty())
 			continue;
-		if (id == 0 && atoi(line.String()) > 0)
+		if (name.IFindFirst("hash") >= 0)
+			hash = line;
+		else if (name.IFindFirst("id") >= 0 || (name.IsEmpty() && id == 0))
 			id = atoi(line.String());
 		else if (hash.IsEmpty())
 			hash = line;

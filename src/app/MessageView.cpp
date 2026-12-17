@@ -886,6 +886,7 @@ MessageView::SetTextScale(float scale)
 	fFixed.SetSize(size);
 	SetFont(&fPlain);
 	fMeasured.clear();
+	fPillWidths.clear();
 	if (Window() != nullptr) {
 		Anchor anchor = _SaveAnchor(Bounds().bottom);
 		_Relayout();
@@ -1190,6 +1191,8 @@ MessageView::_Relayout()
 	// caller still read (links and spoilers, after _Width).
 	if (fMeasured.size() > 20000)
 		fMeasured.clear();
+	if (fPillWidths.size() > 2000)
+		fPillWidths.clear();
 	// Stickers move: where they were drawn is learnt again.
 	for (auto& [key, playing] : fPlaying)
 		playing.spots.clear();
@@ -1289,7 +1292,10 @@ MessageView::_Relayout()
 		for (const MessageRow::Reaction& r : row.reactions) {
 			BString label(r.emoji);
 			label << " " << r.count;
-			pillW.push_back(pillFont.StringWidth(label.String()) + pillH);
+			auto known = fPillWidths.find(label.String());
+			if (known == fPillWidths.end())
+				known = fPillWidths.emplace(label.String(), pillFont.StringWidth(label.String())).first;
+			pillW.push_back(known->second + pillH);
 		}
 		if (l.lines.size() == 1 && l.lines[0].IsEmpty()) {
 			l.lines.clear();  // no caption
@@ -1405,7 +1411,9 @@ MessageView::_RestoreAnchor(const Anchor& anchor)
 {
 	float height = Bounds().Height();
 	float maxTop = std::max(0.0f, fContentHeight - height);
-	float top = maxTop;
+	// At the end, or where the reader was if the anchor message went
+	// (deleted, or its sender ignored): not a jump to the newest.
+	float top = anchor.atEnd ? maxTop : Bounds().top;
 	if (!anchor.atEnd) {
 		for (size_t i = 0; i < fRows.size(); i++) {
 			if (fRows[i].id == anchor.id) {

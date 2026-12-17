@@ -193,6 +193,9 @@ private:
 	float fContentHeight;
 	BString fEmptyText;
 	std::unordered_map<std::string, Measured> fMeasured;
+	// Reaction pill labels ("👍 3"), measured in the pill font: one
+	// app_server call each, for every reaction on every re-layout, otherwise.
+	std::map<std::string, float> fPillWidths;
 	// Decoded images by path ("mini:<id>" for inline previews), most
 	// recently used first, at most kMaxBitmaps.
 	std::map<std::string, BBitmap*> fBitmaps;

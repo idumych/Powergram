@@ -32,8 +32,9 @@ enum {
 	kMsgQuitApp = 'dbqt'
 };
 
-// The add-on's own signature (PowergramDeskbar.rdef), by which the Desktop
-// finds it to bring a replicant back.
+// The add-on's own signature, by which the Desktop finds it to bring a
+// replicant back: the same as in PowergramDeskbar.rdef (hpkg-tree.sh reads
+// it from there).
 const char* kAddOnSignature = "application/x-vnd.powergram-deskbar";
 
 } // namespace

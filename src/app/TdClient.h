@@ -48,5 +48,8 @@ private:
 	bool fWantNewInstance;             // guarded by fLock
 	std::atomic<bool> fQuit;
 	std::atomic<bool> fClosed;
+	// Set by WaitClosed: the app has stopped reading, so objects are
+	// dropped instead of waiting for room in its port, and close goes out.
+	std::atomic<bool> fDiscard;
 	thread_id fThread;
 };

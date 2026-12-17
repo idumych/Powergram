@@ -183,6 +183,18 @@ private:
 
 	void _Tick(BWindow*)
 	{
+		// The view set a new range meanwhile (older messages came in at the
+		// top): the fling's positions are the old content's, and going on
+		// would scroll back to the top and ask for more, again and again.
+		BScrollBar* bar = fView != nullptr ? fView->ScrollBar(B_VERTICAL) : nullptr;
+		float min, max;
+		if (fStretched && bar != nullptr) {
+			bar->GetRange(&min, &max);
+			if (min != fStretchMin || max != fStretchMax) {
+				_Stop(false);
+				return;
+			}
+		}
 		float position;
 		bool moving = fScroll.Step(system_time() / 1e6, &position);
 		_ScrollTo(position);

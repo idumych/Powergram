@@ -21,10 +21,13 @@ for pair in ${HPKG_EXTRA_FILES:-}; do
 	cp "$from" "$PKG/$to"
 	# Tracker lists only add-ons typed as executables.
 	addattr -t mime BEOS:TYPE application/x-vnd.Be-elfexecutable "$PKG/$to"
-	# The Desktop finds the Deskbar add-on by its signature for the replicant.
-	case "$to" in */PowergramDeskbar)
-		addattr -t mime BEOS:APP_SIG application/x-vnd.powergram-deskbar "$PKG/$to" ;;
-	esac
+	# An add-on with a signature of its own (the Deskbar item's, by which
+	# the Desktop finds it for the replicant): taken from its .rdef.
+	rdef=src/deskbar/$(basename "$to").rdef
+	if [ -f "$rdef" ]; then
+		sig=$(sed -n 's/.*app_signature "\(.*\)".*/\1/p' "$rdef")
+		[ -n "$sig" ] && addattr -t mime BEOS:APP_SIG "$sig" "$PKG/$to"
+	fi
 done
 
 # 3. .PackageInfo

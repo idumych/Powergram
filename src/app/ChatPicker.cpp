@@ -68,16 +68,21 @@ ChatPicker::~ChatPicker()
 void
 ChatPicker::_Filter()
 {
-	while (BListItem* item = fList->RemoveItem((int32)0))
-		delete item;
+	// Emptied and filled in one go each: one item at a time re-laid out
+	// the whole list every time, per key typed, over thousands of chats.
+	for (int32 i = 0; i < fList->CountItems(); i++)
+		delete fList->ItemAt(i);
+	fList->MakeEmpty();
 	fShown.clear();
 	BString query(fSearch->Text());
+	BList items;
 	for (const Entry& chat : fChats) {
 		if (!query.IsEmpty() && chat.title.IFindFirst(query) < 0)
 			continue;
-		fList->AddItem(new BStringItem(chat.title));
+		items.AddItem(new BStringItem(chat.title));
 		fShown.push_back(chat.id);
 	}
+	fList->AddList(&items);
 	if (!fShown.empty())
 		fList->Select(0);
 	fForward->SetEnabled(fList->CurrentSelection() >= 0);

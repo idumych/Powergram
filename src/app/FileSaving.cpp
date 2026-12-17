@@ -16,6 +16,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <sys/stat.h>
 #include <ctime>
 #include <strings.h>
 #include <unistd.h>
@@ -51,13 +52,15 @@ WriteOrigin(const char* path, const FileOrigin& origin)
 	BNode node(path);
 	if (node.InitCheck() != B_OK || origin.chatId == 0)
 		return;
-	node_ref ref;
-	node.GetNodeRef(&ref);
 	// The names Find queries by; fails harmlessly if there already, or on
-	// a volume without indexes.
-	fs_create_index(ref.device, kChatAttr, B_STRING_TYPE, 0);
-	fs_create_index(ref.device, kFromAttr, B_STRING_TYPE, 0);
-	fs_create_index(ref.device, kMessageIdAttr, B_INT64_TYPE, 0);
+	// a volume without indexes. The volume from stat: V\OS's node_ref has
+	// no device field.
+	struct stat st;
+	if (node.GetStat(&st) == B_OK) {
+		fs_create_index(st.st_dev, kChatAttr, B_STRING_TYPE, 0);
+		fs_create_index(st.st_dev, kFromAttr, B_STRING_TYPE, 0);
+		fs_create_index(st.st_dev, kMessageIdAttr, B_INT64_TYPE, 0);
+	}
 	BString chat(origin.chat.c_str()), from(origin.sender.c_str()),
 		text(origin.text.c_str());
 	node.WriteAttrString(kChatAttr, &chat);

@@ -25,6 +25,7 @@ jobs:
           . ./haiku-app.env
           echo "file=$APP_CMD-$VERSION-$REVISION-x86_64.hpkg" >> "$GITHUB_OUTPUT"
           echo "deps=$HPKG_BUILD_DEPS" >> "$GITHUB_OUTPUT"
+          echo "tdlib=$TDLIB_HPKG" >> "$GITHUB_OUTPUT"
 
       - name: Build in Haiku R1/beta6
         uses: cross-platform-actions/action@v1.6.0
@@ -37,6 +38,8 @@ jobs:
           shell: bash
           run: |
             pkgman install -y gcc make haiku_devel ${{ steps.app.outputs.deps }}
+            ls /boot/system/packages | grep -q "^tdlib-${{ steps.app.outputs.tdlib }}-" || {
+              echo "HaikuPorts' tdlib isn't ${{ steps.app.outputs.tdlib }} (TDLIB_HPKG)"; ls /boot/system/packages | grep tdlib; exit 1; }
             sh packaging/build-hpkg.sh
             ls -l ${{ steps.app.outputs.file }}
 

@@ -1289,7 +1289,7 @@ json
 GetTopic(int64_t chatId, int32_t topicId)
 {
 	return {{"@type", "getForumTopic"}, {"chat_id", chatId}, {"forum_topic_id", topicId},
-		{"@extra", "topic:" + std::to_string(chatId)}};
+		{"@extra", "topic:" + std::to_string(chatId) + ":" + std::to_string(topicId)}};
 }
 
 

@@ -40,6 +40,8 @@ EOF
 
 INC="-I$H"
 for d in "$H"/os "$H"/os/*/; do INC="$INC -I$d"; done
+# Screen.h includes Accelerant.h, which lives a level further down.
+INC="$INC -I$H/os/add-ons/graphics"
 for d in ${TYPECHECK_INCLUDES:-}; do INC="$INC -I$ROOT/$d"; done
 
 [ -n "${TYPECHECK_SRCS:-}" ] || { echo "haiku-typecheck: TYPECHECK_SRCS is empty" >&2; exit 1; }
@@ -58,10 +60,19 @@ status=0 n=0
 for f in $LISTED; do
 	n=$((n + 1))
 	# shellcheck disable=SC2086
-	out=$(g++ -std=c++17 -Wall -Wno-cpp -Wno-multichar -fsyntax-only $INC \
+	# g++'s own verdict counts too: an error it reports inside Haiku's
+	# headers (a misused template) is filtered from the listing below, and
+	# an internal compiler error matches no pattern.
+	failed=0
+	raw=$(g++ -std=c++17 -Wall -Wno-cpp -Wno-multichar -fsyntax-only $INC \
 		${TYPECHECK_CXXFLAGS:-} \
-		-include "$CACHE/shim.h" "$ROOT/$f" 2>&1 \
-		| grep -E "^[^ ].*: (fatal error|error|warning): " | grep -v "^$H/" | grep -v "redefined" || true)
+		-include "$CACHE/shim.h" "$ROOT/$f" 2>&1) || failed=1
+	out=$(echo "$raw" | grep -E "^[^ ].*: (fatal error|error|warning): " | grep -v "^$H/" \
+		| grep -v "redefined" || true)
+	if [ -z "$out" ] && [ $failed = 1 ]; then
+		out=$(echo "$raw" | grep -E "error" | head -5)
+		[ -n "$out" ] || out="g++ failed on $f"
+	fi
 	if [ -n "$out" ]; then echo "$out"; status=1; else echo "ok  $f"; fi
 done
 echo "typecheck: $n files, $( [ $status = 0 ] && echo PASS || echo FAIL )"

@@ -133,6 +133,17 @@ jobs:
     permissions:
       contents: write
     steps:
+      # A tag that doesn't match haiku-app.env would attach an AppImage of
+      # another version to this release.
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Tag matches VERSION
+        run: |
+          . src/haiku-app.env
+          [ "${GITHUB_REF_NAME#v}" = "$VERSION" ] || {
+            echo "Tag $GITHUB_REF_NAME doesn't match VERSION=$VERSION in haiku-app.env" >&2; exit 1; }
+
       - uses: actions/download-artifact@v4
         with:
           pattern: AppImage-*

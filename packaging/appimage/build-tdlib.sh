@@ -1,7 +1,8 @@
 #!/bin/sh
 # build-tdlib.sh PREFIX — TDLib's static libraries and headers for the Linux
 # build, at the commit the Haiku packages use (HaikuPorts' tdlib
-# 0.0.20260718; tools/haiku-arm64/build-deps.sh has the same TD_REV).
+# 0.0.20260718; tools/haiku-arm64/build-deps.sh and deb.yml read TD_REV
+# from here, and haiku-app.env's TDLIB_HPKG pins the x86_64 package).
 # Needs cmake, gperf, a C++17 compiler, OpenSSL and zlib headers. Takes
 # 30-60 minutes; CI caches PREFIX by TD_REV.
 set -eu

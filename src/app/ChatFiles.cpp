@@ -11,6 +11,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <sys/stat.h>
 #include <ctime>
 #include <set>
 
@@ -28,9 +29,9 @@ ChatFiles::SetFolder(const BPath& folder)
 {
 	fFolder = folder;
 	create_directory(folder.Path(), 0700);
-	node_ref ref;
-	if (BDirectory(folder.Path()).GetNodeRef(&ref) == B_OK)
-		fs_create_index(ref.device, kUnreadAttr, B_INT32_TYPE, 0);
+	struct stat st;   // the volume (V\OS's node_ref has no device field)
+	if (BDirectory(folder.Path()).GetStat(&st) == B_OK)
+		fs_create_index(st.st_dev, kUnreadAttr, B_INT32_TYPE, 0);
 	Clear();
 }
 

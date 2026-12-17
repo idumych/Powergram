@@ -183,7 +183,10 @@ public:
 		key << list->GetInt64("id", index, 0) << '\x1f' << list->GetString("title", index, "")
 			<< '\x1f' << list->GetString("text", index, "") << '\x1f'
 			<< list->GetString("sender", index, "") << '\x1f'
-			<< FormatDate(list->GetInt64("date", index, 0)) << '\x1f'
+			// The date and today's: its label ("Yesterday") changes at
+			// midnight. Formatting it here, for every row of every update,
+			// built a date formatter each time.
+			<< list->GetInt64("date", index, 0) << '/' << Today() << '\x1f'
 			<< list->GetInt32("unread", index, 0) << '\x1f' << list->GetInt32("mentions", index, 0)
 			<< '\x1f' << (int)list->GetBool("pinned", index, false)
 			<< (int)list->GetBool("read", index, false) << (int)list->GetBool("muted", index, false)
@@ -191,8 +194,26 @@ public:
 			<< (int)list->GetBool("secret", index, false) << '\x1f'
 			<< list->GetString("typing", index, "") << '\x1f' << list->GetString("draft", index, "")
 			<< '\x1f' << list->GetString("photo", index, "") << '\x1f'
-			<< (int32)FindBytes(list, "photo_mini", index).size();
+			<< MiniSize(list, index);
 		return key;
+	}
+
+	// The local day number, for Key.
+	static int32 Today()
+	{
+		time_t now = time(nullptr);
+		struct tm t;
+		localtime_r(&now, &t);
+		return t.tm_year * 400 + t.tm_yday;
+	}
+
+	// The tiny preview's size, without copying it.
+	static ssize_t MiniSize(const BMessage* list, int32 index)
+	{
+		const void* data;
+		ssize_t size = 0;
+		list->FindData("photo_mini", B_RAW_TYPE, index, &data, &size);
+		return size;
 	}
 	const BString& ItemKey() const { return fKey; }
 
