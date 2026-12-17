@@ -1,0 +1,77 @@
+{
+  "name": "Powergram 0.2.21",
+  "title": [
+    "Your chats,",
+    "as BeOS files."
+  ],
+  "subtitle": [
+    "Attributes, queries, Tracker, replicants and",
+    "hey scripting, new on Haiku and Renku OS."
+  ],
+  "chips": [
+    [
+      "BFS",
+      "queries"
+    ],
+    [
+      "Tracker",
+      "add-on"
+    ],
+    [
+      "Replicant",
+      ""
+    ],
+    [
+      "hey",
+      ""
+    ]
+  ],
+  "footer": "Drag out files  ·  Show in Tracker  ·  tg: links",
+  "style": "beos",
+  "cards": [
+    {
+      "path": "../screenshots/haiku-replicant.png",
+      "caption": "Unread count on the Desktop",
+      "crop": [
+        0,
+        170,
+        730,
+        345
+      ],
+      "x": 600,
+      "y": 50,
+      "width": 410,
+      "angle": -2
+    },
+    {
+      "path": "../screenshots/haiku-tracker-addon.png",
+      "caption": "Add-ons > Powergram…",
+      "crop": [
+        60,
+        280,
+        432,
+        505
+      ],
+      "x": 1000,
+      "y": 40,
+      "width": 255,
+      "angle": 4
+    },
+    {
+      "path": "../screenshots/haiku-attributes-hey.png",
+      "caption": "Attributes, query and hey",
+      "x": 585,
+      "y": 240,
+      "width": 440,
+      "angle": -2
+    },
+    {
+      "path": "../screenshots/haiku-chat-files.png",
+      "caption": "Chats as files in Tracker",
+      "x": 815,
+      "y": 420,
+      "width": 445,
+      "angle": 2
+    }
+  ]
+}
