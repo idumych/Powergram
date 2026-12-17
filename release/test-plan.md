@@ -140,4 +140,5 @@ Steps: after Powergram has run once.
 
 PASS when: `~/config/settings/mime_db/application/x-vnd.be.url.tg` and
 `x-vnd.powergram-chat` have `META:PREF_APP` (catattr) `application/x-vnd.powergram`,
-and `lsindex` lists `Powergram:chat`, `Powergram:from` and `Powergram:unread`.
+and `lsindex` lists `Powergram:unread` (made at start; the saved-file
+indexes come with the first save, which needs an account).
