@@ -128,6 +128,17 @@ made-up data so far.
 - A Deskbar icon with the number of unread chats: click it to bring Powergram
   forward, drop files on it to send them to a chat you pick. It stays after
   quitting, to start Powergram; Settings can turn that, or the icon, off
+- Files saved from a chat remember where they came from, as attributes:
+  the chat, the sender, the caption and the date (`Powergram:chat`,
+  `Powergram:from`, `Powergram:text`, `Powergram:when`). The chat and the
+  sender are indexed, so Tracker's Find can look for them, e.g.
+  `Powergram:from == "Ann*"`. Opening such a file with Powergram offers to show
+  the message it came from
+- Tracker's Add-ons > Powergram… sends the selected files to a chat you pick
+- Scripting with `hey`: `hey Powergram get UnreadCount`, `count Chat`,
+  `get Chat 0` (a chat's name), `do Chat "Ann"` (opens it),
+  `set Message of Chat "Ann" to "hello"` (sends it); `hey Powergram getsuites`
+  lists them. Only tried logged out so far
 - Read receipts, typing status and online status sent the way the official
   apps send them, and every request throttled (a few at a time, and a full
   stop when Telegram asks to wait)

@@ -1,0 +1,50 @@
+Ways Powergram could use what's unique to BeOS/Haiku (brainstorm, 2026-12-16)
+===========================================================================
+
+Already used: Deskbar item, BNotification, drag and drop, clipboard types,
+file types (BNodeInfo), Sounds preferences (BMediaFiles).
+
+Picked first: 1, 2, 9, 6.
+
+Attributes and queries
+ 1. Files saved or downloaded from a chat carry where they came from:
+    Powergram:chat, Powergram:sender, Powergram:date, Powergram:caption and
+    META:url (the message's t.me link). Tracker shows them as columns, and
+    "everything Alice sent me" is a query from Find, with no UI of our own.
+    Index them in the package's post-install (mkindex).
+ 2. Opening that link takes you back to the message (the app already opens
+    message links), so this mostly comes with 1.
+ 3. Contacts as People files (application/x-person: META:name, META:phone,
+    the username, the picture as icon). People and contact queries work;
+    dropping a People file on Powergram starts a chat.
+ 4. Chats as files with attributes, as BeMail does mail (unread,
+    last_message, muted, last_date): live "Unread Telegram chats" queries
+    in Tracker or Leaf. Most BeOS-like, most work, and it puts message text
+    on disk, against what secret chats promise.
+ 5. Saved or starred messages dragged to Tracker as text clippings carrying
+    the sender and date attributes.
+
+Scripting
+ 6. A scripting suite for hey (ResolveSpecifier, GetSupportedSuites):
+    hey Powergram get UnreadCount; send "hi" to Chat "Alice"; set Status.
+    Automation for users, and VM tests without clicks or screenshots.
+
+Replicants
+ 7. A Desktop replicant (BDragger): unread count, recent chats, or one pinned
+    chat. Shares code with the Deskbar item.
+
+Node monitoring and Tracker
+ 8. Watch saved files by node_ref, so a moved or renamed one still opens.
+ 9. A Tracker add-on, "Send to Telegram chat…", using the chat picker the
+    Deskbar drop target already uses.
+10. Register tg:// links (application/x-vnd.Be.URL.tg), if not done yet.
+
+Smaller
+11. Stickers and photos dragged out of a chat land in Tracker as real files,
+    with their type and the attributes from 1.
+12. Translation Kit for sending any picture format the system reads.
+
+Platforms: all of this works on Haiku and Renku. VitruvianOS keeps
+attributes (user.beos.* xattrs) on files the app writes at run time but has
+no queries yet, and dpkg drops attributes from installed files. Linux (Hokku):
+attributes and queries work, but only inside Hokku apps; there is no Tracker.
