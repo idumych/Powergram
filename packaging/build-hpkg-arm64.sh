@@ -32,7 +32,7 @@ done
 # 1. Build, stripped at link time (xres appends the resources after the ELF data)
 make clean >/dev/null
 make HAIKU_CROSS=1 LDFLAGS="${LDFLAGS:-} -s"
-for bin in "$APP_NAME" obj/PowergramDeskbar; do
+for bin in "$APP_NAME" obj/PowergramDeskbar obj/PowergramTracker; do
 	case "$(od -An -tx1 -j18 -N1 "$bin" | tr -d ' ')" in
 		b7) ;;
 		*) echo "build-hpkg-arm64: $bin is not an aarch64 binary" >&2; exit 1 ;;

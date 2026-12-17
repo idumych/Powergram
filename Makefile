@@ -140,12 +140,18 @@ $(BUILD)/$(NAME).rsrc.o: src/app/Powergram.rdef
 	objcopy --rename-section .data=.cosmoe_rsrc --add-section .note.GNU-stack=/dev/null \
 		--set-section-flags .note.GNU-stack=noload,readonly $@
 else ifneq ($(HAIKU_CROSS)$(filter Haiku,$(shell uname -s)),)
-all: $(NAME) $(BUILD)/PowergramDeskbar
+all: $(NAME) $(BUILD)/PowergramDeskbar $(BUILD)/PowergramTracker
 
 # The Deskbar item: an add-on of its own, so Deskbar never loads the app.
 $(BUILD)/PowergramDeskbar: src/deskbar/DeskbarItem.cpp src/app/Messages.h
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -fPIC -shared -o $@ src/deskbar/DeskbarItem.cpp $(LDFLAGS) -lbe
+
+# Tracker's Add-ons > Powergram…: hands the selected files to the app.
+$(BUILD)/PowergramTracker: src/tracker/TrackerAddOn.cpp src/app/Messages.h
+	@mkdir -p $(BUILD)
+	$(CXX) $(CXXFLAGS) -fPIC -shared -o $@ src/tracker/TrackerAddOn.cpp $(LDFLAGS) -lbe
+	$(MIMESET) -f $@
 
 # The app at ./Powergram, resources from obj/ (packaging/build-hpkg.sh).
 $(NAME): $(CORE_OBJS) $(APP_OBJS) $(BUILD)/$(NAME).rsrc

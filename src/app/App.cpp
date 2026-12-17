@@ -216,7 +216,7 @@ private:
 	BMessageRunner* fPresenceRunner = nullptr;
 	std::map<int32_t, OpenRequest> fOpenWhenDownloaded;  // clicked files on their way
 	BMessenger fMediaWindow;   // the viewer, while it's open
-	std::multimap<int32_t, std::string> fSaveWhenDownloaded;  // file → where
+	std::multimap<int32_t, std::pair<std::string, FileOrigin>> fSaveWhenDownloaded;  // file → where
 	std::map<int32_t, std::string> fFileTypes;  // documents' MIME types
 	std::set<int32_t> fProgressFiles;  // documents downloading in the open chat
 	std::set<int32_t> fHistoryFiles;   // files the open chat's rows show
@@ -447,7 +447,8 @@ App::_HandleObject(const json& object)
 			}
 			auto saves = fSaveWhenDownloaded.equal_range(id);
 			for (auto it = saves.first; it != saves.second; ++it)
-				SaveCopy(fFiles.Path(id), it->second, fFileTypes[id]);
+				SaveCopy(fFiles.Path(id), it->second.first, fFileTypes[id], false,
+					it->second.second);
 			fSaveWhenDownloaded.erase(id);
 			auto voice = fPlayWhenDownloaded.find(id);
 			if (voice != fPlayWhenDownloaded.end()) {
@@ -1493,11 +1494,18 @@ App::_SaveFile(const BMessage* message)
 	to.Append(name);
 	if (!m->media.mimeType.empty())
 		fFileTypes[file] = m->media.mimeType;
+	FileOrigin origin;
+	origin.chatId = message->GetInt64("chat_id", 0);
+	origin.messageId = m->id;
+	origin.chat = fNames.Chat(origin.chatId);
+	origin.sender = fNames.Sender(*m);
+	origin.text = m->text;
+	origin.date = m->date;
 	if (!fFiles.Path(file).empty()) {
-		SaveCopy(fFiles.Path(file), to.Path(), m->media.mimeType);
+		SaveCopy(fFiles.Path(file), to.Path(), m->media.mimeType, false, origin);
 		return;
 	}
-	fSaveWhenDownloaded.insert({file, to.Path()});
+	fSaveWhenDownloaded.insert({file, {to.Path(), origin}});
 	fFiles.Want(file, 32);
 	_StartDownloads();
 	_FlushHistory();
@@ -3309,6 +3317,17 @@ App::MessageReceived(BMessage* message)
 		case kMsgSaveFile:
 			_SaveFile(message);
 			break;
+		case kMsgFileOriginAnswer:
+			if (message->GetInt32("which", 0) == 2) {
+				_ShowChat(message->GetInt64("chat_id", 0), message->GetInt64("message_id", 0));
+				fMain->Activate();
+			} else if (message->GetInt32("which", 0) == 1) {
+				BMessage pick(*message);
+				pick.what = kMsgDeskbarFiles;
+				fMain->PostMessage(&pick);
+				fMain->Activate();
+			}
+			break;
 		case kMsgOpenMedia:
 			_OpenMedia(message->GetInt64("chat_id", 0), message->GetInt64("message_id", 0),
 				message->GetInt32("where", kOpenAsSet));
@@ -3434,6 +3453,26 @@ App::RefsReceived(BMessage* message)
 	// Starting up or logging in: once the chats are there (_FlushChats).
 	if (fMain == nullptr || fAuth == nullptr || fAuth->State().step != AuthStep::Ready) {
 		fPendingFiles = *message;
+		return;
+	}
+	// One file saved from a chat: back to its message, or on to a chat.
+	entry_ref ref;
+	FileOrigin origin;
+	if (!message->HasRef("refs", 1) && message->FindRef("refs", &ref) == B_OK
+		&& ReadOrigin(BPath(&ref).Path(), &origin)) {
+		BString text;
+		text << "\"" << ref.name << "\" was saved from ";
+		if (!origin.sender.empty() && origin.sender != origin.chat)
+			text << origin.sender.c_str() << "'s message in ";
+		text << (origin.chat.empty() ? "a chat" : origin.chat.c_str()) << ".";
+		BAlert* alert = new BAlert(APP_NAME, text, "Cancel", "Send to a chat" B_UTF8_ELLIPSIS,
+			"Show message", B_WIDTH_AS_USUAL, B_INFO_ALERT);
+		alert->SetShortcut(0, B_ESCAPE);
+		BMessage* answer = new BMessage(*message);
+		answer->what = kMsgFileOriginAnswer;
+		answer->AddInt64("chat_id", origin.chatId);
+		answer->AddInt64("message_id", origin.messageId);
+		alert->Go(new BInvoker(answer, this));
 		return;
 	}
 	BMessage pick(*message);

@@ -3,6 +3,7 @@
 
 #include <Alert.h>
 #include <File.h>
+#include <fs_index.h>
 #include <Mime.h>
 #include <NodeInfo.h>
 #include <String.h>
@@ -10,6 +11,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <unistd.h>
 #include <thread>
 #include <vector>
@@ -29,10 +31,71 @@ GiveFileType(const char* path, const std::string& mimeType)
 }
 
 
+static const char* kChatAttr = "Powergram:chat";
+static const char* kFromAttr = "Powergram:from";
+static const char* kTextAttr = "Powergram:text";
+static const char* kWhenAttr = "Powergram:when";
+static const char* kChatIdAttr = "Powergram:chat_id";
+static const char* kMessageIdAttr = "Powergram:message_id";
+
+
+void
+WriteOrigin(const char* path, const FileOrigin& origin)
+{
+	BNode node(path);
+	if (node.InitCheck() != B_OK || origin.chatId == 0)
+		return;
+	node_ref ref;
+	node.GetNodeRef(&ref);
+	// The names Find queries by; fails harmlessly if there already, or on
+	// a volume without indexes.
+	fs_create_index(ref.device, kChatAttr, B_STRING_TYPE, 0);
+	fs_create_index(ref.device, kFromAttr, B_STRING_TYPE, 0);
+	BString chat(origin.chat.c_str()), from(origin.sender.c_str()),
+		text(origin.text.c_str());
+	node.WriteAttrString(kChatAttr, &chat);
+	if (!from.IsEmpty())
+		node.WriteAttrString(kFromAttr, &from);
+	if (!text.IsEmpty())
+		node.WriteAttrString(kTextAttr, &text);
+	time_t when = (time_t)origin.date;
+	node.WriteAttr(kWhenAttr, B_TIME_TYPE, 0, &when, sizeof(when));
+	node.WriteAttr(kChatIdAttr, B_INT64_TYPE, 0, &origin.chatId, sizeof(int64));
+	node.WriteAttr(kMessageIdAttr, B_INT64_TYPE, 0, &origin.messageId, sizeof(int64));
+}
+
+
+bool
+ReadOrigin(const char* path, FileOrigin* origin)
+{
+	BNode node(path);
+	FileOrigin o;
+	if (node.ReadAttr(kChatIdAttr, B_INT64_TYPE, 0, &o.chatId, sizeof(int64))
+			!= (ssize_t)sizeof(int64)
+		|| node.ReadAttr(kMessageIdAttr, B_INT64_TYPE, 0, &o.messageId, sizeof(int64))
+			!= (ssize_t)sizeof(int64)
+		|| o.chatId == 0)
+		return false;
+	BString value;
+	if (node.ReadAttrString(kChatAttr, &value) == B_OK)
+		o.chat = value.String();
+	if (node.ReadAttrString(kFromAttr, &value) == B_OK)
+		o.sender = value.String();
+	if (node.ReadAttrString(kTextAttr, &value) == B_OK)
+		o.text = value.String();
+	time_t when = 0;
+	if (node.ReadAttr(kWhenAttr, B_TIME_TYPE, 0, &when, sizeof(when)) == (ssize_t)sizeof(when))
+		o.date = when;
+	*origin = o;
+	return true;
+}
+
+
 // Written beside the destination, then renamed over it: a full disk or
 // quitting mid-copy leaves a file the user chose to replace as it was.
 static status_t
-Copy(const std::string& from, const std::string& to, const std::string& mimeType)
+Copy(const std::string& from, const std::string& to, const std::string& mimeType,
+	const FileOrigin& origin)
 {
 	const std::string part = to + ".part";
 	BFile in(from.c_str(), B_READ_ONLY);
@@ -59,18 +122,19 @@ Copy(const std::string& from, const std::string& to, const std::string& mimeType
 		return status;
 	}
 	GiveFileType(to.c_str(), mimeType);
+	WriteOrigin(to.c_str(), origin);
 	return B_OK;
 }
 
 
 status_t
 SaveCopy(const std::string& from, const std::string& to, const std::string& mimeType,
-	bool wait)
+	bool wait, const FileOrigin& origin)
 {
 	if (wait)
-		return Copy(from, to, mimeType);
-	std::thread([from, to, mimeType]() {
-		status_t status = Copy(from, to, mimeType);
+		return Copy(from, to, mimeType, origin);
+	std::thread([from, to, mimeType, origin]() {
+		status_t status = Copy(from, to, mimeType, origin);
 		if (status != B_OK) {
 			BString text("Could not save the file: ");
 			text << strerror(status);

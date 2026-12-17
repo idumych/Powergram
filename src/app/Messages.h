@@ -340,5 +340,10 @@ enum {
 
 	kMsgLogOut = 'lout',
 	kMsgLogOutConfirmed = 'loco',
-	kMsgForceQuit = 'fqut'
+	kMsgForceQuit = 'fqut',
+
+	// app → app: a file saved from a chat was opened with Powergram (the
+	// Tracker add-on, the Deskbar icon); the alert's answer: "which" (1 send
+	// it, 2 show its message), "refs", "chat_id", "message_id"
+	kMsgFileOriginAnswer = 'fori'
 };

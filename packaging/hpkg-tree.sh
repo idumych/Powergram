@@ -19,6 +19,8 @@ for pair in ${HPKG_EXTRA_FILES:-}; do
 	from=${pair%%:*}; to=${pair#*:}
 	mkdir -p "$PKG/$(dirname "$to")"
 	cp "$from" "$PKG/$to"
+	# Tracker lists only add-ons typed as executables.
+	addattr -t mime BEOS:TYPE application/x-vnd.Be-elfexecutable "$PKG/$to"
 done
 
 # 3. .PackageInfo

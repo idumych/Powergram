@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Saving received files on Haiku: the copy is whole, replaces what was
-// there, and gets a type, sniffed or else the sender's.
+// there, gets a type, sniffed or else the sender's, and says where it came from.
 #include <NodeInfo.h>
 #include <Node.h>
 #include <File.h>
@@ -76,6 +76,22 @@ main()
 	Write(text.c_str(), "plain words\n");
 	GiveFileType(text.c_str(), "");
 	CHECK(TypeOf(text.c_str()) == "text/plain");
+
+	// Where it came from, read back; a file without it has none.
+	FileOrigin origin;
+	origin.chatId = -1001234567890;
+	origin.messageId = 42 << 20;
+	origin.chat = "Haiku app makers";
+	origin.sender = "Ann";
+	origin.text = "the spec, page 3";
+	origin.date = 1781000000;
+	CHECK(SaveCopy(src, pdf, "", true, origin) == B_OK);
+	FileOrigin back;
+	CHECK(ReadOrigin(pdf.c_str(), &back));
+	CHECK(back.chatId == origin.chatId && back.messageId == origin.messageId);
+	CHECK(back.chat == origin.chat && back.sender == origin.sender);
+	CHECK(back.text == origin.text && back.date == origin.date);
+	CHECK(!ReadOrigin(text.c_str(), &back));
 
 	CHECK(SaveCopy(std::string(dir) + "/missing", dst, "", true) != B_OK);
 	// a failed save leaves the file it would have replaced, and no .part
