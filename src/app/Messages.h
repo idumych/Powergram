@@ -186,6 +186,9 @@ enum {
 	kMsgChatInfo = 'chif',
 	// info window → app: "chat_id", it closed
 	kMsgChatInfoClosed = 'chic',
+	// info window → app: a private chat's picture dropped on Tracker, which
+	// made a file for it: "chat_id", "directory" (entry_ref), "name"
+	kMsgSavePerson = 'svpr',
 
 	// main window → app: "chat_id" (int64), "refs", "caption", "reply_to"
 	kMsgSendFiles = 'sfil',

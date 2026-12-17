@@ -73,6 +73,10 @@ struct MessageRow {
 	std::vector<Reaction> reactions;
 };
 
+// What Save As and a drag to Tracker call the file: the sender's name for
+// it, or one for its kind.
+BString SuggestedFileName(const MessageRow& row);
+
 class BBitmap;
 class BMessageRunner;
 class StickerPlayer;
@@ -234,6 +238,8 @@ private:
 	bool fSelecting = false;
 	std::string fPendingLink;   // pressed; opened on release unless dragged
 	BPoint fPressPoint;
+	int64 fPendingMedia = 0;    // pressed; opened on release, or dragged out
+	int64 fDraggedMedia = 0;    // dragged to Tracker, waiting for where
 	int fCursor = 0;            // 0 default, 1 text, 2 link
 	BString fTip;               // the tooltip shown: who reacted
 	bool fDropTarget;           // files are being dragged over us

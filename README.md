@@ -135,10 +135,18 @@ made-up data so far.
   `Powergram:from == "Ann*"`. Opening such a file with Powergram offers to show
   the message it came from
 - Tracker's Add-ons > Powergram… sends the selected files to a chat you pick
+- Photos, videos and files can be dragged out of a chat into a Tracker
+  window, which saves them there, with the same attributes as Save as
+- In a private chat's Info window, dragging the person's picture to Tracker
+  makes a People file (name, username, phone number if you can see it, and
+  their t.me link) that People and contact queries read
+- `tg:` links clicked in a browser or elsewhere open in Powergram, unless
+  another application already handles them
 - Scripting with `hey`: `hey Powergram get UnreadCount`, `count Chat`,
   `get Chat 0` (a chat's name), `do Chat "Ann"` (opens it),
   `set Message of Chat "Ann" to "hello"` (sends it); `hey Powergram getsuites`
-  lists them. Only tried logged out so far
+  lists them. Only tried logged out so far; the same goes for dragging
+  media and People files out, which need a logged-in account to try
 - Read receipts, typing status and online status sent the way the official
   apps send them, and every request throttled (a few at a time, and a full
   stop when Telegram asks to wait)

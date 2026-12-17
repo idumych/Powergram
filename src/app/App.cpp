@@ -21,6 +21,7 @@
 #include <Screen.h>
 #include <TimeFormat.h>
 #include <DateFormat.h>
+#include <Mime.h>
 #include <Notification.h>
 #include <PropertyInfo.h>
 
@@ -316,6 +317,7 @@ private:
 	bool fQuitting;
 	bool fClosed;
 	BMessage fPendingFiles;   // dropped before there were chats to pick from
+	std::string fPendingLink;  // a tg: link from before there were chats
 };
 
 
@@ -381,6 +383,13 @@ App::ArgvReceived(int32 argc, char** argv)
 			BMessage select(kMsgSelectChat);
 			select.AddInt64("id", atoll(argv[i] + 12));
 			fMain->PostMessage(&select);
+		} else if (strncasecmp(argv[i], "tg:", 3) == 0) {
+			// A tg: link clicked in a browser or elsewhere.
+			fPendingLink = argv[i];
+			if (fMain != nullptr && fChats.Size() > 0) {
+				_OpenLink(fPendingLink);
+				fPendingLink.clear();
+			}
 		}
 	}
 }
@@ -434,6 +443,15 @@ App::ReadyToRun()
 	if (!placed)
 		fMain->CenterOnScreen();
 	_UpdateDeskbar();
+#ifndef APP_COSMOE
+	// tg: links open here, unless the user gave them to another app.
+	BMimeType tg("application/x-vnd.Be.URL.tg");
+	char handler[B_MIME_TYPE_LENGTH];
+	if (!tg.IsInstalled())
+		tg.Install();
+	if (tg.GetPreferredApp(handler) != B_OK)
+		tg.SetPreferredApp(APP_SIGNATURE);
+#endif
 
 	fAuth = std::make_unique<pp::AuthFlow>(_Params());
 	fClient = std::make_unique<TdClient>(BMessenger(this));
@@ -2678,6 +2696,10 @@ App::_FlushChats()
 		fPendingFiles.MakeEmpty();
 		RefsReceived(&files);
 	}
+	if (!fPendingLink.empty() && !chats.empty()) {
+		_OpenLink(fPendingLink);
+		fPendingLink.clear();
+	}
 }
 
 
@@ -3342,6 +3364,31 @@ App::MessageReceived(BMessage* message)
 		case kMsgSaveFile:
 			_SaveFile(message);
 			break;
+		case kMsgSavePerson:
+		{
+			// A People file for the person in a private chat.
+			// Tracker already made the file: at least the chat's name goes in.
+			int64 chatId = message->GetInt64("chat_id", 0);
+			pp::Contact person;
+			if (const pp::Contact* known = fContacts.Find(fPresence.PrivateUser(chatId)))
+				person = *known;
+			std::string fullName = person.id != 0 ? person.Name() : fNames.Chat(chatId);
+			entry_ref directory;
+			const char* name = message->GetString("name", nullptr);
+			if (name == nullptr || message->FindRef("directory", &directory) != B_OK)
+				break;
+			BPath path(&directory);
+			path.Append(name);
+			status_t status = WritePeopleFile(path.Path(), fullName, person.username,
+				person.phone.empty() ? "" : "+" + person.phone,
+				person.username.empty() ? "" : "https://t.me/" + person.username);
+			if (status != B_OK) {
+				BString text("Could not save the People file: ");
+				text << strerror(status);
+				_ShowError(text.String());
+			}
+			break;
+		}
 		case kMsgFileOriginAnswer:
 			if (message->GetInt32("which", 0) == 2) {
 				_ShowChat(message->GetInt64("chat_id", 0), message->GetInt64("message_id", 0));

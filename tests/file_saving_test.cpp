@@ -4,6 +4,9 @@
 #include <NodeInfo.h>
 #include <Node.h>
 #include <File.h>
+#include <fs_attr.h>
+#include <Mime.h>
+#include <String.h>
 
 #include <cstdio>
 #include <unistd.h>
@@ -92,6 +95,29 @@ main()
 	CHECK(back.chat == origin.chat && back.sender == origin.sender);
 	CHECK(back.text == origin.text && back.date == origin.date);
 	CHECK(!ReadOrigin(text.c_str(), &back));
+
+	// A People file: typed, with only the values given.
+	std::string person = std::string(dir) + "/Ann";
+	CHECK(WritePeopleFile(person.c_str(), "Ann Lee", "annlee", "+441234", "") == B_OK);
+	CHECK(TypeOf(person.c_str()) == "application/x-person");
+	BNode node(person.c_str());
+	BString value;
+	CHECK(node.ReadAttrString("META:name", &value) == B_OK && value == "Ann Lee");
+	CHECK(node.ReadAttrString("META:hphone", &value) == B_OK && value == "+441234");
+	attr_info info;
+	CHECK(node.GetAttrInfo("META:url", &info) != B_OK);
+
+	// Tracker's answer to a file dragged out.
+	BMessage reply(B_COPY_TARGET);
+	reply.AddString("be:types", B_FILE_MIME_TYPE);
+	entry_ref here, there;
+	get_ref_for_path(dir, &here);
+	reply.AddRef("directory", &here);
+	reply.AddString("name", "Photo.jpg");
+	BString name;
+	CHECK(DropTarget(&reply, &there, &name) && there == here && name == "Photo.jpg");
+	reply.what = B_SIMPLE_DATA;
+	CHECK(!DropTarget(&reply, &there, &name));
 
 	CHECK(SaveCopy(std::string(dir) + "/missing", dst, "", true) != B_OK);
 	// a failed save leaves the file it would have replaced, and no .part

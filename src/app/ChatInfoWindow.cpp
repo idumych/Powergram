@@ -20,6 +20,7 @@
 
 #include "AvatarView.h"
 #include "BitmapUtils.h"
+#include "FileSaving.h"
 #include "../core/SecretChat.h"
 #include "Messages.h"
 #include "TouchScroll.h"
@@ -32,6 +33,62 @@ const uint32 kMsgGrow = 'grow';
 
 
 // Shared photos as square thumbnails, as many to a row as fit.
+// A person's picture: dragged to Tracker, it becomes a People file.
+class PersonAvatar : public AvatarView {
+public:
+	explicit PersonAvatar(int64 chatId) : fChatId(chatId) {}
+
+	// The person's name; empty for groups and channels, which don't drag.
+	void SetPerson(const BString& name)
+	{
+		fName = name;
+		SetToolTip(name.IsEmpty() ? nullptr : "Drag to Tracker to save as a People file");
+	}
+
+	void MouseDown(BPoint where) override
+	{
+		if (fName.IsEmpty())
+			return;
+		fPress = where;
+		fPressed = true;
+		SetMouseEventMask(B_POINTER_EVENTS, B_NO_POINTER_HISTORY);
+	}
+
+	void MouseUp(BPoint) override { fPressed = false; }
+
+	void MouseMoved(BPoint where, uint32 transit, const BMessage* drag) override
+	{
+		if (fPressed && (std::fabs(where.x - fPress.x) > 4 || std::fabs(where.y - fPress.y) > 4)) {
+			fPressed = false;
+			BMessage person = FileDragMessage(fName.String(), "application/x-person");
+			DragMessage(&person, Bounds());
+		}
+		AvatarView::MouseMoved(where, transit, drag);
+	}
+
+	void MessageReceived(BMessage* message) override
+	{
+		entry_ref directory;
+		BString name;
+		if (DropTarget(message, &directory, &name)) {
+			BMessage save(kMsgSavePerson);
+			save.AddInt64("chat_id", fChatId);
+			save.AddRef("directory", &directory);
+			save.AddString("name", name);
+			be_app->PostMessage(&save);
+			return;
+		}
+		AvatarView::MessageReceived(message);
+	}
+
+private:
+	int64 fChatId;
+	BString fName;
+	BPoint fPress;
+	bool fPressed = false;
+};
+
+
 class PhotoGrid : public BView {
 public:
 	PhotoGrid(int64 chatId)
@@ -202,7 +259,7 @@ ChatInfoWindow::ChatInfoWindow(int64 chatId)
 	fChatId(chatId)
 {
 	AddTouchScrolling(this);
-	fAvatar = new AvatarView();
+	fAvatar = new PersonAvatar(chatId);
 	fTitle = new BStringView("title", "");
 	BFont big(be_bold_font);
 	big.SetSize(roundf(be_bold_font->Size() * 1.3f));
@@ -304,6 +361,8 @@ ChatInfoWindow::_Update(const BMessage* info)
 	fStatus->SetText(info->GetString("status", ""));
 	fAvatar->Set(fChatId, info->GetString("avatar", ""), FindBytes(info, "avatar_mini", 0),
 		info->GetString("initials", ""));
+	static_cast<PersonAvatar*>(fAvatar)->SetPerson(info->GetBool("private", false)
+		? title : BString());
 
 	auto show = [](BView* view, bool visible) {
 		if (visible && view->IsHidden())

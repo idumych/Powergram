@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <strings.h>
 #include <unistd.h>
 #include <thread>
 #include <vector>
@@ -142,5 +143,51 @@ SaveCopy(const std::string& from, const std::string& to, const std::string& mime
 				B_WARNING_ALERT))->Go(nullptr);
 		}
 	}).detach();
+	return B_OK;
+}
+
+
+BMessage
+FileDragMessage(const char* name, const char* mimeType)
+{
+	BMessage drag(B_SIMPLE_DATA);
+	drag.AddInt32("be:actions", B_COPY_TARGET);
+	drag.AddString("be:types", B_FILE_MIME_TYPE);
+	drag.AddString("be:filetypes", mimeType);
+	drag.AddString("be:clip_name", name);
+	return drag;
+}
+
+
+bool
+DropTarget(const BMessage* reply, entry_ref* directory, BString* name)
+{
+	const char* type;
+	return reply->what == B_COPY_TARGET
+		&& reply->FindString("be:types", &type) == B_OK
+		&& strcasecmp(type, B_FILE_MIME_TYPE) == 0
+		&& reply->FindRef("directory", directory) == B_OK
+		&& reply->FindString("name", name) == B_OK;
+}
+
+
+status_t
+WritePeopleFile(const char* path, const std::string& name, const std::string& nickname,
+	const std::string& phone, const std::string& url)
+{
+	BFile file(path, B_WRITE_ONLY | B_CREATE_FILE);
+	if (file.InitCheck() != B_OK)
+		return file.InitCheck();
+	BNodeInfo(&file).SetType("application/x-person");
+	const std::pair<const char*, const std::string*> attrs[] = {{"META:name", &name},
+		{"META:nickname", &nickname}, {"META:hphone", &phone}, {"META:url", &url}};
+	for (const auto& attr : attrs) {
+		if (attr.second->empty())
+			continue;
+		BString value(attr.second->c_str());
+		status_t status = file.WriteAttrString(attr.first, &value);
+		if (status != B_OK)
+			return status;
+	}
 	return B_OK;
 }

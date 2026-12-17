@@ -4,7 +4,8 @@ Ways Powergram could use what's unique to BeOS/Haiku (brainstorm, 2026-12-16)
 Already used: Deskbar item, BNotification, drag and drop, clipboard types,
 file types (BNodeInfo), Sounds preferences (BMediaFiles).
 
-Picked first: 1, 2, 9, 6.
+Done: 1, 2, 9, 6, then 10, 11, 3. 12 was already done (pictures go through
+the Translation Kit).
 
 Attributes and queries
  1. Files saved or downloaded from a chat carry where they came from:

@@ -187,7 +187,7 @@ $(BUILD)/pickers_demo: $(BUILD)/tests/pickers_demo.o $(BUILD)/src/app/Pickers.o 
 # Scroll position through real resizes, in a visible window.
 live-scroll: $(BUILD)/live_scroll
 $(BUILD)/live_scroll: $(BUILD)/tests/live_scroll.o $(BUILD)/src/app/MessageView.o \
-		$(BUILD)/src/app/BitmapUtils.o $(BUILD)/src/core/Format.o
+		$(BUILD)/src/app/BitmapUtils.o $(BUILD)/src/app/FileSaving.o $(BUILD)/src/core/Format.o
 	$(CXX) -o $@ $^ -lbe -ltranslation
 
 # Saving received files: copying, and the file type the copy gets.
@@ -239,7 +239,7 @@ $(BUILD)/deskbar_demo: $(BUILD)/tests/deskbar_demo.o
 # Layout timing for the message view; not part of the app.
 bench: $(BUILD)/bench_messageview
 $(BUILD)/bench_messageview: $(BUILD)/tests/bench_messageview.o $(BUILD)/src/app/MessageView.o \
-		$(BUILD)/src/app/BitmapUtils.o $(BUILD)/src/core/Format.o
+		$(BUILD)/src/app/BitmapUtils.o $(BUILD)/src/app/FileSaving.o $(BUILD)/src/core/Format.o
 	$(CXX) -o $@ $^ -lbe -ltranslation
 
 $(BUILD)/$(NAME).rsrc: src/app/Powergram.rdef

@@ -2314,18 +2314,14 @@ MainWindow::MessageReceived(BMessage* message)
 				fSavePanel->Window()->SetTitle(APP_NAME ": Save file");
 			}
 			fSavePanel->SetMessage(&save);
-			// The sender's name for the file, or one for its kind.
-			static const char* const kNames[] = {"File", "Photo.jpg", "Sticker.webp",
-				"Video.mp4", "GIF.mp4", "Video message.mp4", "Voice message.ogg",
-				"Icon.hvif", "File"};
-			BString name = row->fileName;
-			if (name.IsEmpty())
-				name = kNames[std::min<int32>(std::max<int32>(row->mediaKind, 0), 8)];
-			fSavePanel->SetSaveText(name.String());
+			fSavePanel->SetSaveText(SuggestedFileName(*row).String());
 			fSavePanel->Show();
 			break;
 		}
 		case kMsgSaveFile:
+			// From the save panel, or a drag to Tracker (the open chat's).
+			if (!message->HasInt64("chat_id"))
+				message->AddInt64("chat_id", fOpenChat);
 			be_app->PostMessage(message);
 			break;
 		case kMsgAttach:

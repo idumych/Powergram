@@ -4,6 +4,8 @@
 // with attributes saying where they came from.
 #pragma once
 
+#include <Entry.h>
+#include <Message.h>
 #include <SupportDefs.h>
 
 #include <string>
@@ -34,3 +36,15 @@ bool ReadOrigin(const char* path, FileOrigin* origin);
 status_t SaveCopy(const std::string& from, const std::string& to,
 	const std::string& mimeType, bool wait = false,
 	const FileOrigin& origin = FileOrigin());
+
+// Dragging a file out to Tracker before it exists: the drag message offers
+// one (B_COPY_TARGET), Tracker makes an empty file where it's dropped and
+// replies with where; DropTarget reads that reply (false if it isn't one).
+BMessage FileDragMessage(const char* name, const char* mimeType);
+bool DropTarget(const BMessage* reply, entry_ref* directory, BString* name);
+
+// A People file (application/x-person) for someone, as the People app and
+// contact queries read it: META:name, META:nickname, META:hphone, META:url.
+// Empty values are left out.
+status_t WritePeopleFile(const char* path, const std::string& name,
+	const std::string& nickname, const std::string& phone, const std::string& url);

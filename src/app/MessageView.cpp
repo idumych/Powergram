@@ -23,6 +23,7 @@
 #include <functional>
 
 #include "BitmapUtils.h"
+#include "FileSaving.h"
 #include "Messages.h"
 #include "StickerPlayer.h"
 
@@ -85,6 +86,18 @@ MessageView::MessageReceived(BMessage* message)
 			_SetSelection(fSelId, 0, (int32)_MeasureRow(fRows[i]).widths.size());
 		return;
 	}
+	entry_ref directory;
+	BString name;
+	if (fDraggedMedia != 0 && DropTarget(message, &directory, &name)) {
+		// A photo or file dropped on Tracker: saved where it made a file.
+		BMessage save(kMsgSaveFile);
+		save.AddInt64("message_id", fDraggedMedia);
+		save.AddRef("directory", &directory);
+		save.AddString("name", name);
+		Window()->PostMessage(&save);
+		fDraggedMedia = 0;
+		return;
+	}
 	if (message->what == B_SIMPLE_DATA && message->HasRef("refs")) {
 		// Files dropped from Tracker: the window sends them to the chat.
 		fDropTarget = false;
@@ -99,6 +112,20 @@ MessageView::MessageReceived(BMessage* message)
 void
 MessageView::MouseMoved(BPoint where, uint32 transit, const BMessage* drag)
 {
+	// A photo or file pressed and moved: dragged out, to Tracker.
+	if (fPendingMedia != 0 && (std::fabs(where.x - fPressPoint.x) > 4
+			|| std::fabs(where.y - fPressPoint.y) > 4)) {
+		int32 i = _IndexOf(fPendingMedia);
+		if (i >= 0) {
+			const MessageRow& row = fRows[i];
+			BMessage drag = FileDragMessage(SuggestedFileName(row).String(),
+				row.fileType.IsEmpty() ? B_FILE_MIME_TYPE : row.fileType.String());
+			DragMessage(&drag, fLayout[i].media & Bounds());
+			fDraggedMedia = row.id;
+		}
+		fPendingMedia = 0;
+		return;
+	}
 	// Drop feedback: an outline round the chat while files hover over it.
 	if (fSelecting) {
 		int32 i = _IndexOf(fSelId);
@@ -1539,9 +1566,10 @@ MessageView::MouseDown(BPoint where)
 				Invalidate(fLayout[i].media);
 				return;
 			}
-			BMessage open(kMsgOpenMedia);
-			open.AddInt64("message_id", row.id);
-			Window()->PostMessage(&open);
+			// Opened on release, unless it's dragged out first.
+			fPendingMedia = row.id;
+			fPressPoint = where;
+			SetMouseEventMask(B_POINTER_EVENTS, B_NO_POINTER_HISTORY);
 			return;
 		}
 		return;
@@ -1659,6 +1687,12 @@ MessageView::MouseUp(BPoint where)
 		Window()->PostMessage(&open);
 	}
 	fPendingLink.clear();
+	if (fPendingMedia != 0) {
+		BMessage open(kMsgOpenMedia);
+		open.AddInt64("message_id", fPendingMedia);
+		Window()->PostMessage(&open);
+		fPendingMedia = 0;
+	}
 	BView::MouseUp(where);
 }
 
@@ -2038,4 +2072,16 @@ MessageView::Draw(BRect updateRect)
 		StrokeRoundRect(b, pad, pad);
 		SetPenSize(1);
 	}
+}
+
+
+BString
+SuggestedFileName(const MessageRow& row)
+{
+	static const char* const kNames[] = {"File", "Photo.jpg", "Sticker.webp",
+		"Video.mp4", "GIF.mp4", "Video message.mp4", "Voice message.ogg",
+		"Icon.hvif", "File"};
+	if (!row.fileName.IsEmpty())
+		return row.fileName;
+	return kNames[std::min<int32>(std::max<int32>(row.mediaKind, 0), 8)];
 }
