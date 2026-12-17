@@ -21,7 +21,7 @@ APP_SRCS := src/app/App.cpp src/app/TdClient.cpp src/app/Settings.cpp \
 	src/app/LoginWindow.cpp src/app/MainWindow.cpp src/app/MessageView.cpp \
 	src/app/BitmapUtils.cpp src/app/Icons.cpp src/app/Pickers.cpp src/app/ChatPicker.cpp \
 	src/app/SettingsWindow.cpp src/app/VoicePlayer.cpp \
-	src/app/ChatInfoWindow.cpp src/app/FileSaving.cpp src/app/OpenLinkWindow.cpp \
+	src/app/ChatInfoWindow.cpp src/app/FileSaving.cpp src/app/ChatFiles.cpp src/app/OpenLinkWindow.cpp \
 	src/app/VoiceRecorder.cpp src/app/MentionPopup.cpp src/app/MediaProbe.cpp \
 	src/app/AvatarView.cpp src/app/ProfileWindow.cpp src/app/NewChatWindow.cpp src/app/ComposeWindows.cpp \
 	src/app/MediaWindow.cpp src/app/VideoPlayback.cpp src/app/LottieRenderer.cpp \
@@ -143,9 +143,14 @@ else ifneq ($(HAIKU_CROSS)$(filter Haiku,$(shell uname -s)),)
 all: $(NAME) $(BUILD)/PowergramDeskbar $(BUILD)/PowergramTracker
 
 # The Deskbar item: an add-on of its own, so Deskbar never loads the app.
-$(BUILD)/PowergramDeskbar: src/deskbar/DeskbarItem.cpp src/app/Messages.h
+# Its own signature, by which the Desktop finds it for the replicant.
+$(BUILD)/PowergramDeskbar: src/deskbar/DeskbarItem.cpp src/app/Messages.h \
+		src/deskbar/PowergramDeskbar.rdef
 	@mkdir -p $(BUILD)
 	$(CXX) $(CXXFLAGS) -fPIC -shared -o $@ src/deskbar/DeskbarItem.cpp $(LDFLAGS) -lbe
+	rc -o $(BUILD)/PowergramDeskbar.rsrc src/deskbar/PowergramDeskbar.rdef
+	xres -o $@ $(BUILD)/PowergramDeskbar.rsrc
+	$(MIMESET) -f $@
 
 # Tracker's Add-ons > Powergram…: hands the selected files to the app.
 $(BUILD)/PowergramTracker: src/tracker/TrackerAddOn.cpp src/app/Messages.h
@@ -193,7 +198,8 @@ $(BUILD)/live_scroll: $(BUILD)/tests/live_scroll.o $(BUILD)/src/app/MessageView.
 # Saving received files: copying, and the file type the copy gets.
 file-saving-test: $(BUILD)/file_saving_test
 	$(BUILD)/file_saving_test
-$(BUILD)/file_saving_test: $(BUILD)/tests/file_saving_test.o $(BUILD)/src/app/FileSaving.o
+$(BUILD)/file_saving_test: $(BUILD)/tests/file_saving_test.o $(BUILD)/src/app/FileSaving.o \
+		$(BUILD)/src/app/ChatFiles.o
 	$(CXX) -o $@ $^ -lbe
 
 # Recording voice messages: the OGG/Opus file, read back by the Media Kit.

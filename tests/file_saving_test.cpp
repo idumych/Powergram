@@ -6,13 +6,16 @@
 #include <File.h>
 #include <fs_attr.h>
 #include <Mime.h>
+#include <Path.h>
 #include <String.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <unistd.h>
 #include <cstring>
 #include <string>
 
+#include "../src/app/ChatFiles.h"
 #include "../src/app/FileSaving.h"
 
 static int sFailures = 0;
@@ -54,6 +57,8 @@ int
 main()
 {
 	const char* dir = "/tmp/file_saving_test";
+	// Fresh: the query below would find files of an earlier run.
+	system("rm -rf /tmp/file_saving_test");
 	mkdir(dir, 0755);
 	std::string src = std::string(dir) + "/src", dst = std::string(dir) + "/out";
 
@@ -96,6 +101,21 @@ main()
 	CHECK(back.text == origin.text && back.date == origin.date);
 	CHECK(!ReadOrigin(text.c_str(), &back));
 
+	// Found again by its message, after a move; not for another chat.
+	std::string moved = std::string(dir) + "/moved.pdf";
+	rename(pdf.c_str(), moved.c_str());
+	entry_ref found, expected;
+	get_ref_for_path(moved.c_str(), &expected);
+	CHECK(FindSavedCopy(origin.chatId, origin.messageId, &found) && found == expected);
+	CHECK(!FindSavedCopy(origin.chatId + 1, origin.messageId, &found));
+
+	// A text clipping: the text, typed, with where it came from.
+	std::string clip = std::string(dir) + "/Ann: the spec";
+	CHECK(WriteTextFile(clip.c_str(), "the spec, page 3", origin) == B_OK);
+	CHECK(Read(clip.c_str()) == "the spec, page 3");
+	CHECK(TypeOf(clip.c_str()) == "text/plain");
+	CHECK(ReadOrigin(clip.c_str(), &back) && back.sender == "Ann");
+
 	// A People file: typed, with only the values given.
 	std::string person = std::string(dir) + "/Ann";
 	CHECK(WritePeopleFile(person.c_str(), "Ann Lee", "annlee", "+441234", "") == B_OK);
@@ -118,6 +138,48 @@ main()
 	CHECK(DropTarget(&reply, &there, &name) && there == here && name == "Photo.jpg");
 	reply.what = B_SIMPLE_DATA;
 	CHECK(!DropTarget(&reply, &there, &name));
+
+	// Chats as files: written, renamed with the chat, text kept off on
+	// request, the same name twice made unique, all gone on Clear.
+	{
+		ChatFiles files;
+		BPath folder(dir);
+		folder.Append("Chats");
+		files.SetFolder(folder);
+		ChatFile ann;
+		ann.id = 7;
+		ann.title = "Ann/Bob";
+		ann.unread = 3;
+		ann.last = "Ann: hi";
+		ann.date = 1781000000;
+		ChatFile other = ann;
+		other.id = 8;
+		other.last.clear();
+		files.Update({ann, other});
+		std::string annPath = folder.Path() + std::string("/Ann-Bob");
+		entry_ref ref;
+		get_ref_for_path(annPath.c_str(), &ref);
+		CHECK(ChatFiles::ChatOf(ref) == 7);
+		BNode node(annPath.c_str());
+		int32 unread = 0;
+		node.ReadAttr("Powergram:unread", B_INT32_TYPE, 0, &unread, sizeof(unread));
+		CHECK(unread == 3);
+		CHECK(node.ReadAttrString("Powergram:last", &value) == B_OK && value == "Ann: hi");
+		std::string otherPath = annPath + " (8)";
+		CHECK(BNode(otherPath.c_str()).GetAttrInfo("Powergram:last", &info) != B_OK);
+
+		ann.title = "Ann";
+		ann.last.clear();
+		files.Update({ann, other});
+		CHECK(access(annPath.c_str(), F_OK) != 0);
+		std::string renamed = folder.Path() + std::string("/Ann");
+		CHECK(BNode(renamed.c_str()).GetAttrInfo("Powergram:last", &info) != B_OK);
+		get_ref_for_path(text.c_str(), &ref);
+		CHECK(ChatFiles::ChatOf(ref) == 0);
+
+		files.Clear();
+		CHECK(access(renamed.c_str(), F_OK) != 0 && access(otherPath.c_str(), F_OK) != 0);
+	}
 
 	CHECK(SaveCopy(std::string(dir) + "/missing", dst, "", true) != B_OK);
 	// a failed save leaves the file it would have replaced, and no .part

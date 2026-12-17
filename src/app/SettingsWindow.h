@@ -10,6 +10,11 @@
 class BButton;
 class BCheckBox;
 class BMenuField;
+class BPath;
+
+// The Deskbar item add-on (App.cpp), whose code the Desktop replicant in
+// this window is too. Haiku and Renku only.
+status_t FindDeskbarAddOn(BPath* path);
 
 struct AppSettings {
 	bool notifications = true;

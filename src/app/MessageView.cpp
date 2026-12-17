@@ -88,6 +88,17 @@ MessageView::MessageReceived(BMessage* message)
 	}
 	entry_ref directory;
 	BString name;
+	if (fDraggedTextId != 0 && DropTarget(message, &directory, &name)) {
+		// Selected text dropped on Tracker: saved as a text file.
+		BMessage save(kMsgSaveClipping);
+		save.AddInt64("message_id", fDraggedTextId);
+		save.AddString("text", fDraggedText);
+		save.AddRef("directory", &directory);
+		save.AddString("name", name);
+		Window()->PostMessage(&save);
+		fDraggedTextId = 0;
+		return;
+	}
 	if (fDraggedMedia != 0 && DropTarget(message, &directory, &name)) {
 		// A photo or file dropped on Tracker: saved where it made a file.
 		BMessage save(kMsgSaveFile);
@@ -112,6 +123,30 @@ MessageView::MessageReceived(BMessage* message)
 void
 MessageView::MouseMoved(BPoint where, uint32 transit, const BMessage* drag)
 {
+	// The selection pressed and moved: dragged out as text, which Tracker
+	// saves as a file (with where it came from) and other apps take as text.
+	if (fPendingTextDrag && (std::fabs(where.x - fPressPoint.x) > 4
+			|| std::fabs(where.y - fPressPoint.y) > 4)) {
+		fPendingTextDrag = false;
+		int32 i = _IndexOf(fSelId);
+		BString text = SelectedText(fSelId);
+		if (i >= 0 && !text.IsEmpty()) {
+			// Named after its first words, as Tracker names clippings.
+			BString name = text;
+			name.ReplaceAll('\n', ' ');
+			name.ReplaceAll('/', '-');
+			if (name.CountChars() > 40) {
+				name.TruncateChars(40);
+				name << B_UTF8_ELLIPSIS;
+			}
+			BMessage drag = FileDragMessage(name.String(), "text/plain");
+			drag.AddData("text/plain", B_MIME_TYPE, text.String(), text.Length());
+			DragMessage(&drag, _TextFrame(i) & Bounds());
+			fDraggedTextId = fSelId;
+			fDraggedText = text;
+		}
+		return;
+	}
 	// A photo or file pressed and moved: dragged out, to Tracker.
 	if (fPendingMedia != 0 && (std::fabs(where.x - fPressPoint.x) > 4
 			|| std::fabs(where.y - fPressPoint.y) > 4)) {
@@ -1524,6 +1559,15 @@ MessageView::MouseDown(BPoint where)
 				int32 chars = (int32)m.widths.size();
 				int32 at = _CharAt(i, where);
 				fPressPoint = where;
+				// A press in the selection may drag it out.
+				if (clicks == 1 && fSelId == fRows[i].id
+					&& at >= std::min(fSelAnchor, fSelEnd)
+					&& at < std::max(fSelAnchor, fSelEnd)) {
+					fPendingTextDrag = true;
+					fPendingLink.clear();
+					SetMouseEventMask(B_POINTER_EVENTS, B_NO_POINTER_HISTORY);
+					return;
+				}
 				if (clicks >= 3 && fPendingLink.empty())
 					_SetSelection(fRows[i].id, 0, chars);
 				else if (clicks == 2 && fPendingLink.empty()) {
@@ -1678,8 +1722,9 @@ MessageView::MouseUp(BPoint where)
 {
 	bool dragged = fSelecting && fSelAnchor != fSelEnd
 		&& (std::fabs(where.x - fPressPoint.x) > 3 || std::fabs(where.y - fPressPoint.y) > 3);
-	if (fSelecting && !dragged)
+	if ((fSelecting && !dragged) || fPendingTextDrag)
 		_SetSelection(0, 0, 0);  // a plain click
+	fPendingTextDrag = false;
 	fSelecting = false;
 	if (!fPendingLink.empty() && !dragged) {
 		BMessage open(kMsgOpenUrl);

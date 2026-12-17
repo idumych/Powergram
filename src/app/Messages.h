@@ -348,5 +348,14 @@ enum {
 	// app → app: a file saved from a chat was opened with Powergram (the
 	// Tracker add-on, the Deskbar icon); the alert's answer: "which" (1 send
 	// it, 2 show its message), "refs", "chat_id", "message_id"
-	kMsgFileOriginAnswer = 'fori'
+	kMsgFileOriginAnswer = 'fori',
+
+	// message menu → main window → app: "chat_id", "message_id": show the
+	// file saved from it in Tracker (the menu offers it when "saved" is in
+	// its properties)
+	kMsgShowSaved = 'shsv',
+	// message view → main window → app: selected text dragged to Tracker,
+	// which made a file for it: "chat_id", "message_id", "text",
+	// "directory" (entry_ref), "name"
+	kMsgSaveClipping = 'svcl'
 };

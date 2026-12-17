@@ -8,7 +8,10 @@
 #include <MenuItem.h>
 #include <PopUpMenu.h>
 #include <StringView.h>
+#include <image.h>
+#include <Path.h>
 
+#include <cmath>
 #include <cstdint>
 
 #include "../core/ChatHistory.h"
@@ -155,6 +158,28 @@ SettingsWindow::SettingsWindow(BMessenger app, const AppSettings& current)
 	BStringView* soundHint = new BStringView("sound hint",
 		"The sounds are chosen in the Sounds preferences.");
 	soundHint->SetHighUIColor(B_PANEL_TEXT_COLOR, B_DARKEN_2_TINT);
+	// The Desktop replicant: the Deskbar item's view, from its add-on, with
+	// a handle to drag it out by. Loaded once and kept: a replicant copied
+	// from it lives on in the app only while this window is open, but its
+	// code must not go away under it.
+	BView* replicant = nullptr;
+#if !defined(APP_COSMOE) && !defined(APP_VOS)
+	static image_id sAddOn = -1;
+	BPath addOn;
+	if (sAddOn < 0 && FindDeskbarAddOn(&addOn) == B_OK)
+		sAddOn = load_add_on(addOn.Path());
+	BView* (*instantiate)(float) = nullptr;
+	if (sAddOn >= 0 && get_image_symbol(sAddOn, "instantiate_powergram_replicant",
+			B_SYMBOL_TYPE_TEXT, (void**)&instantiate) == B_OK) {
+		float side = roundf(be_plain_font->Size() * 3);
+		replicant = instantiate(side);
+		replicant->SetExplicitSize(BSize(side - 1, side - 1));
+	}
+#endif
+	BView* replicantSlot = replicant != nullptr ? replicant : new BView("no replicant", 0);
+	BStringView* replicantHint = new BStringView("replicant hint",
+		"Drag the handle to the Desktop to keep the unread count there.");
+	replicantHint->SetHighUIColor(B_PANEL_TEXT_COLOR, B_DARKEN_2_TINT);
 	fRevertButton = new BButton("revert", "Revert", new BMessage(kMsgRevert));
 	fDefaultsButton = new BButton("defaults", "Defaults", new BMessage(kMsgDefaults));
 
@@ -175,6 +200,12 @@ SettingsWindow::SettingsWindow(BMessenger app, const AppSettings& current)
 			.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
 			.Add(fDeskbarStay)
 		.End()
+		.AddGroup(B_HORIZONTAL)
+			.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
+			.Add(replicantSlot)
+			.Add(replicantHint)
+			.AddGlue()
+		.End()
 		.AddGrid(B_USE_DEFAULT_SPACING, B_USE_SMALL_SPACING)
 			.AddMenuField(fTextSize, 0, 0)
 			.AddMenuField(fMediaOpen, 0, 1)
@@ -194,6 +225,10 @@ SettingsWindow::SettingsWindow(BMessenger app, const AppSettings& current)
 	// On Linux the tray icon is part of the app and goes when it quits.
 	fDeskbarStay->Hide();
 #endif
+	if (replicant == nullptr) {
+		replicantSlot->Hide();
+		replicantHint->Hide();
+	}
 	_Show(current);
 	CenterOnScreen();
 }

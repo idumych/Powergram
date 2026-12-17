@@ -240,6 +240,9 @@ private:
 	BPoint fPressPoint;
 	int64 fPendingMedia = 0;    // pressed; opened on release, or dragged out
 	int64 fDraggedMedia = 0;    // dragged to Tracker, waiting for where
+	bool fPendingTextDrag = false;  // pressed in the selection; dragged out if moved
+	int64 fDraggedTextId = 0;   // the selection dragged to Tracker, and its text
+	BString fDraggedText;
 	int fCursor = 0;            // 0 default, 1 text, 2 link
 	BString fTip;               // the tooltip shown: who reacted
 	bool fDropTarget;           // files are being dragged over us

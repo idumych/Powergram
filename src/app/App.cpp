@@ -61,6 +61,7 @@ extern "C" BView* instantiate_deskbar_item(float maxWidth, float maxHeight);
 #include "../core/Profile.h"
 #include "../core/Presence.h"
 #include "../core/Stickers.h"
+#include "ChatFiles.h"
 #include "ChatInfoWindow.h"
 #include "ComposeWindows.h"
 #include "SendFilesWindow.h"
@@ -161,6 +162,8 @@ private:
 	void _OpenMedia(int64 chatId, int64 messageId, int32 where = kOpenAsSet);
 	void _ShowMedia(const OpenRequest& request, const std::string& path);
 	void _SaveFile(const BMessage* message);
+	// What a file saved from message `m` records about where it came from.
+	FileOrigin _Origin(int64 chatId, const pp::Message& m);
 	void _Launch(const std::string& path, const std::string& mimeType = "");
 	void _SendFiles(const BMessage* message);
 	void _SendStickerSets();
@@ -186,6 +189,7 @@ private:
 	void _UpdateDeskbar();
 	void _SendUnread();
 	BMessenger fDeskbarItem;
+	std::vector<BMessenger> fReplicants;   // the same view on the Desktop, or in Settings
 	int32 fUnreadSent = -1;
 
 	// The Profile window, and what it shows.
@@ -317,6 +321,7 @@ private:
 	bool fQuitting;
 	bool fClosed;
 	BMessage fPendingFiles;   // dropped before there were chats to pick from
+	ChatFiles fChatFiles;     // the main list as files, for Tracker and queries
 	std::string fPendingLink;  // a tg: link from before there were chats
 };
 
@@ -451,6 +456,10 @@ App::ReadyToRun()
 		tg.Install();
 	if (tg.GetPreferredApp(handler) != B_OK)
 		tg.SetPreferredApp(APP_SIGNATURE);
+	ChatFiles::InstallType();
+	BPath chatFolder = Settings::Directory();
+	chatFolder.Append("Chats");
+	fChatFiles.SetFolder(chatFolder);
 #endif
 
 	fAuth = std::make_unique<pp::AuthFlow>(_Params());
@@ -800,6 +809,9 @@ App::_HandleObject(const json& object)
 		props.AddBool("pinned", shown != nullptr && shown->pinned);
 		props.AddBool("list_reactors", pp::Bool(object, "can_get_added_reactions")
 			&& shown != nullptr && !shown->reactions.empty());
+		entry_ref saved;
+		props.AddBool("saved", shown != nullptr && shown->media.kind != pp::Media::kNone
+			&& FindSavedCopy(chatId, messageId, &saved));
 		// The menu offers only the reactions this message allows (chats can
 		// limit them, or turn them off): ask before showing it.
 		fPendingProps = props;
@@ -1537,13 +1549,7 @@ App::_SaveFile(const BMessage* message)
 	to.Append(name);
 	if (!m->media.mimeType.empty())
 		fFileTypes[file] = m->media.mimeType;
-	FileOrigin origin;
-	origin.chatId = message->GetInt64("chat_id", 0);
-	origin.messageId = m->id;
-	origin.chat = fNames.Chat(origin.chatId);
-	origin.sender = fNames.Sender(*m);
-	origin.text = m->text;
-	origin.date = m->date;
+	FileOrigin origin = _Origin(message->GetInt64("chat_id", 0), *m);
 	if (!fFiles.Path(file).empty()) {
 		SaveCopy(fFiles.Path(file), to.Path(), m->media.mimeType, false, origin);
 		return;
@@ -1552,6 +1558,20 @@ App::_SaveFile(const BMessage* message)
 	fFiles.Want(file, 32);
 	_StartDownloads();
 	_FlushHistory();
+}
+
+
+FileOrigin
+App::_Origin(int64 chatId, const pp::Message& m)
+{
+	FileOrigin origin;
+	origin.chatId = chatId;
+	origin.messageId = m.id;
+	origin.chat = fNames.Chat(chatId);
+	origin.sender = fNames.Sender(m);
+	origin.text = m.text;
+	origin.date = m.date;
+	return origin;
 }
 
 
@@ -2559,6 +2579,7 @@ App::_HandleAuth()
 				return;
 			}
 			// Logged out: start over with a fresh TDLib instance.
+			fChatFiles.Clear();
 			fChats = pp::ChatList();
 			fNames = pp::Names();
 			fFiles.Clear();
@@ -2691,6 +2712,21 @@ App::_FlushChats()
 	}
 	fMain->PostMessage(&list);
 	_StartDownloads();
+	// The main list on disk, without message text that's kept from
+	// notifications, ignored or secret.
+	std::vector<ChatFile> files;
+	for (const pp::Chat& c : fChats.Sorted("main")) {
+		ChatFile file;
+		file.id = c.id;
+		file.title = c.title;
+		file.unread = fChats.VisibleUnread(c, hidden);
+		file.date = c.lastDate;
+		if (fPrefs.previews && !c.secret && fChats.ShowsPreview(c.id)
+			&& !fChats.LastHidden(c, hidden))
+			file.last = c.lastSender.empty() ? c.lastText : c.lastSender + ": " + c.lastText;
+		files.push_back(file);
+	}
+	fChatFiles.Update(files);
 	if (!fPendingFiles.IsEmpty() && !chats.empty()) {
 		BMessage files(fPendingFiles);
 		fPendingFiles.MakeEmpty();
@@ -2994,6 +3030,7 @@ App::MessageReceived(BMessage* message)
 			fSettings.Save();
 			fMain->PostMessage(message);  // the text size
 			_UpdateDeskbar();
+			_ScheduleChatFlush();   // the chat files' text follows the notifications'
 			// Automatic downloads: those not started yet are dropped, and
 			// the history asks again for what the new setting allows.
 			// Not a file clicked to open, save or play meanwhile.
@@ -3006,7 +3043,12 @@ App::MessageReceived(BMessage* message)
 			break;
 
 		case kMsgDeskbarHello:
-			message->FindMessenger("item", &fDeskbarItem);
+			if (message->GetBool("replicant", false)) {
+				BMessenger replicant;
+				if (message->FindMessenger("item", &replicant) == B_OK)
+					fReplicants.push_back(replicant);
+			} else
+				message->FindMessenger("item", &fDeskbarItem);
 			fUnreadSent = -1;
 			_SendUnread();
 			break;
@@ -3364,6 +3406,34 @@ App::MessageReceived(BMessage* message)
 		case kMsgSaveFile:
 			_SaveFile(message);
 			break;
+		case kMsgShowSaved:
+		{
+			entry_ref saved;
+			if (FindSavedCopy(message->GetInt64("chat_id", 0),
+					message->GetInt64("message_id", 0), &saved))
+				ShowInTracker(saved);
+			break;
+		}
+		case kMsgSaveClipping:
+		{
+			int64 chatId = message->GetInt64("chat_id", 0);
+			const pp::Message* m = _FindMessage(chatId, message->GetInt64("message_id", 0));
+			entry_ref directory;
+			const char* name = message->GetString("name", nullptr);
+			if (m == nullptr || name == nullptr
+				|| message->FindRef("directory", &directory) != B_OK)
+				break;
+			BPath path(&directory);
+			path.Append(name);
+			status_t status = WriteTextFile(path.Path(), message->GetString("text", ""),
+				_Origin(chatId, *m));
+			if (status != B_OK) {
+				BString text("Could not save the text: ");
+				text << strerror(status);
+				_ShowError(text.String());
+			}
+			break;
+		}
 		case kMsgSavePerson:
 		{
 			// A People file for the person in a private chat.
@@ -3626,8 +3696,16 @@ App::RefsReceived(BMessage* message)
 		fPendingFiles = *message;
 		return;
 	}
-	// One file saved from a chat: back to its message, or on to a chat.
+	// A chat file (ChatFiles) opened in Tracker: that chat.
 	entry_ref ref;
+	if (!message->HasRef("refs", 1) && message->FindRef("refs", &ref) == B_OK) {
+		if (int64 chat = ChatFiles::ChatOf(ref)) {
+			_ShowChat(chat);
+			fMain->Activate();
+			return;
+		}
+	}
+	// One file saved from a chat: back to its message, or on to a chat.
 	FileOrigin origin;
 	if (!message->HasRef("refs", 1) && message->FindRef("refs", &ref) == B_OK
 		&& ReadOrigin(BPath(&ref).Path(), &origin)) {
@@ -3651,6 +3729,28 @@ App::RefsReceived(BMessage* message)
 	fMain->PostMessage(&pick);
 	fMain->Activate();
 }
+
+
+#if !defined(APP_COSMOE) && !defined(APP_VOS)
+status_t
+FindDeskbarAddOn(BPath* path)
+{
+	// Next to the app when it runs from where it was built, else in the
+	// package's add-ons folder.
+	app_info info;
+	status_t status = be_app->GetAppInfo(&info);
+	if (status != B_OK)
+		return status;
+	BPath app(&info.ref);
+	if (app.GetParent(path) == B_OK && path->Append("obj/PowergramDeskbar") == B_OK
+		&& BEntry(path->Path()).Exists())
+		return B_OK;
+	// By reference: a pointer would pick the code-address constructor.
+	BPathFinder finder(info.ref);
+	return finder.FindPath(B_FIND_PATH_ADD_ONS_DIRECTORY, "Powergram/PowergramDeskbar",
+		B_FIND_PATH_EXISTING_ONLY, *path);
+}
+#endif
 
 
 void
@@ -3700,28 +3800,12 @@ App::_UpdateDeskbar()
 	}
 	status_t status = deskbar.AddItem(&ref);
 #else
-	// Next to the app when it runs from where it was built, else in the
-	// package's add-ons folder.
-	app_info info;
-	status_t infoStatus = GetAppInfo(&info);
-	BPath app(&info.ref);
 	BPath path;
-	if (infoStatus == B_OK && app.GetParent(&path) == B_OK)
-		path.Append("obj/PowergramDeskbar");
-	status_t findStatus = B_OK;
-	if (!BEntry(path.Path()).Exists()) {
-		// By reference: a pointer would pick the code-address constructor.
-		BPathFinder finder(info.ref);
-		findStatus = finder.FindPath(B_FIND_PATH_ADD_ONS_DIRECTORY,
-			"Powergram/PowergramDeskbar", B_FIND_PATH_EXISTING_ONLY, path);
-	}
+	status_t findStatus = FindDeskbarAddOn(&path);
 	entry_ref ref;
-	if (findStatus != B_OK || path.InitCheck() != B_OK
-		|| get_ref_for_path(path.Path(), &ref) != B_OK) {
-		fprintf(stderr, "Powergram: no Deskbar item add-on found (app %s: %s; "
-			"add-ons: %s, %s)\n", app.Path() != nullptr ? app.Path() : "?",
-			strerror(infoStatus), strerror(findStatus),
-			path.Path() != nullptr ? path.Path() : "?");
+	if (findStatus != B_OK || get_ref_for_path(path.Path(), &ref) != B_OK) {
+		fprintf(stderr, "Powergram: no Deskbar item add-on found (%s, %s)\n",
+			strerror(findStatus), path.Path() != nullptr ? path.Path() : "?");
 		return;
 	}
 	status_t status = deskbar.AddItem(&ref);
@@ -3734,7 +3818,10 @@ App::_UpdateDeskbar()
 void
 App::_SendUnread()
 {
-	if (!fDeskbarItem.IsValid())
+	// Replicants removed from the Desktop (or Settings closed) are gone.
+	fReplicants.erase(std::remove_if(fReplicants.begin(), fReplicants.end(),
+		[](const BMessenger& m) { return !m.IsValid(); }), fReplicants.end());
+	if (!fDeskbarItem.IsValid() && fReplicants.empty())
 		return;
 	int32 unread = fChats.UnreadChats(_Hidden());
 	if (unread == fUnreadSent)
@@ -3742,7 +3829,10 @@ App::_SendUnread()
 	fUnreadSent = unread;
 	BMessage count(kMsgDeskbarUnread);
 	count.AddInt32("unread", unread);
-	fDeskbarItem.SendMessage(&count);
+	if (fDeskbarItem.IsValid())
+		fDeskbarItem.SendMessage(&count);
+	for (const BMessenger& replicant : fReplicants)
+		replicant.SendMessage(&count);
 }
 
 

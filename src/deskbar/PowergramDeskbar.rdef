@@ -1,0 +1,3 @@
+// The Deskbar item add-on's own signature: the Desktop finds the add-on by
+// it to bring back the replicant (DeskbarItem.cpp).
+resource app_signature "application/x-vnd.powergram-deskbar";

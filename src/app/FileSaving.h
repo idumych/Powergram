@@ -29,6 +29,15 @@ struct FileOrigin {
 void WriteOrigin(const char* path, const FileOrigin& origin);
 // False if the file has no origin attributes.
 bool ReadOrigin(const char* path, FileOrigin* origin);
+// A copy of a message's file saved earlier, wherever it was moved since:
+// found by a query for its origin attributes. False if none is found (or
+// the volumes can't be queried).
+bool FindSavedCopy(int64 chatId, int64 messageId, entry_ref* ref);
+// Opens a Tracker window on the file's folder with the file selected.
+void ShowInTracker(const entry_ref& ref);
+
+// Text from a message saved as a plain text file, with its origin.
+status_t WriteTextFile(const char* path, const std::string& text, const FileOrigin& origin);
 
 // Copies `from` to `to` (replacing it) and gives the copy its type. With
 // `wait` false it runs in a thread of its own, as documents can be big, and

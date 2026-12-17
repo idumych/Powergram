@@ -1255,6 +1255,8 @@ MainWindow::_ShowMessageMenu(const BMessage* properties)
 		} else
 			item("Open", kMsgOpenMedia, true);
 		item("Save as" B_UTF8_ELLIPSIS, kMsgSaveAsk, true);
+		if (properties->GetBool("saved", false))
+			item("Show in Tracker", kMsgShowSaved, true);
 	}
 	bool canSelf = properties->GetBool("can_delete_self", false);
 	bool canAll = properties->GetBool("can_delete_all", false);
@@ -2104,6 +2106,8 @@ MainWindow::MessageReceived(BMessage* message)
 			break;
 		}
 		case kMsgOpenMedia:
+		case kMsgShowSaved:
+		case kMsgSaveClipping:
 			message->RemoveName("chat_id");
 			message->AddInt64("chat_id", fOpenChat);
 			be_app->PostMessage(message);

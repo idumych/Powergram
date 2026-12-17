@@ -4,7 +4,12 @@
 // chat chosen in the app. It's a small add-on of its own (Deskbar loads it
 // with BDeskbar::AddItem(entry_ref*)) so that Deskbar never loads the app
 // itself, and it only talks to the running app by messages.
+//
+// The same view, bigger and with a BDragger, is the Desktop replicant that
+// the Settings window offers: archived with this add-on's signature, so the
+// Desktop loads this add-on for it, not the app.
 #include <Bitmap.h>
+#include <Dragger.h>
 #include <IconUtils.h>
 #include <MenuItem.h>
 #include <Messenger.h>
@@ -16,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "../app/Messages.h"
 
@@ -26,14 +32,19 @@ enum {
 	kMsgQuitApp = 'dbqt'
 };
 
+// The add-on's own signature (PowergramDeskbar.rdef), by which the Desktop
+// finds it to bring a replicant back.
+const char* kAddOnSignature = "application/x-vnd.powergram-deskbar";
+
 } // namespace
 
 
 class _EXPORT PowergramDeskbarItem : public BView {
 public:
-	PowergramDeskbarItem(BRect frame)
+	PowergramDeskbarItem(BRect frame, bool replicant = false)
 		:
-		BView(frame, kDeskbarItemName, B_FOLLOW_NONE, B_WILL_DRAW)
+		BView(frame, kDeskbarItemName, B_FOLLOW_NONE, B_WILL_DRAW),
+		fReplicant(replicant)
 	{
 	}
 
@@ -41,7 +52,8 @@ public:
 	// it on its shelf from the archive: hence these three.
 	PowergramDeskbarItem(BMessage* archive)
 		:
-		BView(archive)
+		BView(archive),
+		fReplicant(archive->GetBool("powergram:replicant", false))
 	{
 	}
 
@@ -49,7 +61,12 @@ public:
 
 	status_t Archive(BMessage* data, bool deep = true) const override
 	{
-		return BView::Archive(data, deep);
+		status_t status = BView::Archive(data, deep);
+		if (status == B_OK && fReplicant) {
+			data->AddString("add_on", kAddOnSignature);
+			data->AddBool("powergram:replicant", true);
+		}
+		return status;
 	}
 
 	~PowergramDeskbarItem() override
@@ -63,7 +80,14 @@ public:
 		AdoptParentColors();
 		_LoadIcon();
 		_SayHello();
+		// Powergram starting later: hello again, so the count comes back.
+		be_roster->StartWatching(BMessenger(this), B_REQUEST_LAUNCHED | B_REQUEST_QUIT);
+	}
 
+	void DetachedFromWindow() override
+	{
+		be_roster->StopWatching(BMessenger(this));
+		BView::DetachedFromWindow();
 	}
 
 	void Draw(BRect) override
@@ -145,6 +169,18 @@ public:
 				BMessenger(APP_SIGNATURE).SendMessage(&files);
 				break;
 			}
+			case B_SOME_APP_LAUNCHED:
+			case B_SOME_APP_QUIT:
+				if (strcmp(message->GetString("be:signature", ""), APP_SIGNATURE) != 0)
+					break;
+				if (message->what == B_SOME_APP_LAUNCHED)
+					_SayHello();
+				else if (fUnread != 0) {
+					fUnread = 0;
+					SetToolTip(APP_NAME);
+					Invalidate();
+				}
+				break;
 			case kMsgOpenApp:
 				_OpenApp();
 				break;
@@ -179,6 +215,7 @@ private:
 	{
 		BMessage hello(kMsgDeskbarHello);
 		hello.AddMessenger("item", BMessenger(this));
+		hello.AddBool("replicant", fReplicant);
 		BMessenger(APP_SIGNATURE).SendMessage(&hello);
 	}
 
@@ -192,6 +229,7 @@ private:
 
 	BBitmap* fIcon = nullptr;
 	int32 fUnread = 0;
+	bool fReplicant;
 };
 
 
@@ -213,4 +251,17 @@ instantiate_deskbar_item(float maxWidth, float maxHeight)
 
 	float side = std::min(maxWidth, maxHeight);
 	return new PowergramDeskbarItem(BRect(0, 0, side - 1, side - 1));
+}
+
+
+// The Desktop replicant, for the Settings window to show: the icon with the
+// count, `side` pixels, and a handle to drag it out by.
+extern "C" _EXPORT BView*
+instantiate_powergram_replicant(float side)
+{
+	BRect frame(0, 0, side - 1, side - 1);
+	PowergramDeskbarItem* view = new PowergramDeskbarItem(frame, true);
+	BRect handle(0, frame.bottom - 6, 6, frame.bottom);
+	view->AddChild(new BDragger(handle, view, B_FOLLOW_LEFT | B_FOLLOW_BOTTOM));
+	return view;
 }

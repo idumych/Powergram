@@ -142,11 +142,26 @@ made-up data so far.
   their t.me link) that People and contact queries read
 - `tg:` links clicked in a browser or elsewhere open in Powergram, unless
   another application already handles them
+- Selected text in a message can be dragged out: to Tracker, as a text file
+  with the same attributes as Save as; to other applications, as text
+- A message whose file you saved has "Show in Tracker" in its menu, which
+  finds the copy by its attributes wherever you've moved it since
+- Your chats as files, the way BeMail keeps mail, in
+  `~/config/settings/Powergram/Chats`: Tracker shows the unread count, the
+  last message and its time as columns (Attributes menu), a query such as
+  `Powergram:unread > 0` lists the chats with something unread, and opening
+  one opens the chat. The last message is left out for secret chats, for
+  people you ignore, and when Settings hide the text in notifications.
+  Logging out removes them
+- A Desktop replicant: the Deskbar icon with the unread count, dragged to
+  the Desktop by its handle in Settings. It stays there after quitting and
+  picks up the count again when Powergram starts
 - Scripting with `hey`: `hey Powergram get UnreadCount`, `count Chat`,
   `get Chat 0` (a chat's name), `do Chat "Ann"` (opens it),
   `set Message of Chat "Ann" to "hello"` (sends it); `hey Powergram getsuites`
   lists them. Only tried logged out so far; the same goes for dragging
-  media and People files out, which need a logged-in account to try
+  media, text and People files out, Show in Tracker and the chat files,
+  which need a logged-in account to try
 - Read receipts, typing status and online status sent the way the official
   apps send them, and every request throttled (a few at a time, and a full
   stop when Telegram asks to wait)

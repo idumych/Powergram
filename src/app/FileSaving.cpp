@@ -5,8 +5,13 @@
 #include <File.h>
 #include <fs_index.h>
 #include <Mime.h>
+#include <Messenger.h>
 #include <NodeInfo.h>
+#include <Path.h>
+#include <Query.h>
 #include <String.h>
+#include <Volume.h>
+#include <VolumeRoster.h>
 
 #include <cerrno>
 #include <cstdio>
@@ -52,6 +57,7 @@ WriteOrigin(const char* path, const FileOrigin& origin)
 	// a volume without indexes.
 	fs_create_index(ref.device, kChatAttr, B_STRING_TYPE, 0);
 	fs_create_index(ref.device, kFromAttr, B_STRING_TYPE, 0);
+	fs_create_index(ref.device, kMessageIdAttr, B_INT64_TYPE, 0);
 	BString chat(origin.chat.c_str()), from(origin.sender.c_str()),
 		text(origin.text.c_str());
 	node.WriteAttrString(kChatAttr, &chat);
@@ -89,6 +95,65 @@ ReadOrigin(const char* path, FileOrigin* origin)
 		o.date = when;
 	*origin = o;
 	return true;
+}
+
+
+bool
+FindSavedCopy(int64 chatId, int64 messageId, entry_ref* ref)
+{
+	BString predicate;
+	predicate << kMessageIdAttr << " == " << messageId;
+	BVolumeRoster volumes;
+	BVolume volume;
+	while (volumes.GetNextVolume(&volume) == B_OK) {
+		if (!volume.KnowsQuery())
+			continue;
+		BQuery query;
+		query.SetVolume(&volume);
+		query.SetPredicate(predicate.String());
+		if (query.Fetch() != B_OK)
+			continue;
+		// Message ids repeat across chats: the chat must match too.
+		while (query.GetNextRef(ref) == B_OK) {
+			FileOrigin origin;
+			if (ReadOrigin(BPath(ref).Path(), &origin) && origin.chatId == chatId)
+				return true;
+		}
+	}
+	return false;
+}
+
+
+void
+ShowInTracker(const entry_ref& ref)
+{
+	BEntry parent;
+	entry_ref folder;
+	if (BEntry(&ref).GetParent(&parent) != B_OK || parent.GetRef(&folder) != B_OK)
+		return;
+	BMessenger tracker("application/x-vnd.Be-TRAK");
+	BMessage open(B_REFS_RECEIVED);
+	open.AddRef("refs", &folder);
+	tracker.SendMessage(&open);
+	BMessage select('Tsel');   // Tracker's kSelect (tracker_private.h)
+	select.AddRef("refs", &ref);
+	tracker.SendMessage(&select);
+}
+
+
+status_t
+WriteTextFile(const char* path, const std::string& text, const FileOrigin& origin)
+{
+	BFile file(path, B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
+	status_t status = file.InitCheck();
+	if (status == B_OK && file.Write(text.data(), text.size()) != (ssize_t)text.size())
+		status = B_IO_ERROR;
+	if (status != B_OK)
+		return status;
+	BNodeInfo(&file).SetType("text/plain");
+	file.Unset();
+	WriteOrigin(path, origin);
+	return B_OK;
 }
 
 
