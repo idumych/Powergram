@@ -484,7 +484,11 @@ App::_HandleObject(const json& object)
 
 	// Files: TDLib reports progress with updateFile, and messages carry the
 	// paths of what's already downloaded.
+	int activeBefore = fFiles.Active();
 	std::vector<int32_t> completed = fFiles.Apply(object);
+	// A download that stopped frees its slot for the next in line.
+	if (completed.empty() && fFiles.Active() < activeBefore)
+		_StartDownloads();
 	if (!completed.empty()) {
 		bool shown = false;
 		bool inHistory = false;
@@ -1540,7 +1544,7 @@ App::_SaveFile(const BMessage* message)
 		message->GetInt64("message_id", 0));
 	entry_ref dir;
 	const char* name = message->GetString("name", nullptr);
-	if (m == nullptr || message->FindRef("directory", &dir) != B_OK || name == nullptr)
+	if (m == nullptr || message->FindRef("directory", &dir) != B_OK || !IsPlainFileName(name))
 		return;
 	int32 file = m->media.fullFileId != 0 ? m->media.fullFileId : m->media.fileId;
 	if (file == 0)
@@ -2096,8 +2100,13 @@ App::_HandleLinkReply(const json& object, const std::string& extra)
 				_Send(pp::request::MessageLinkInfo(action.value, "msglink"));
 				break;
 			default:
-				// Stickers, proxies, settings…: the web page explains.
-				BUrl(url.c_str(), true).OpenWithPreferredApplication(false);
+				// Stickers, proxies, settings…: the web page explains. Not a
+				// tg: link, whose preferred app is Powergram: it would come
+				// straight back here, round and round.
+				if (strncasecmp(url.c_str(), "tg:", 3) == 0)
+					_ShowError("Powergram can't open this kind of Telegram link yet.");
+				else
+					BUrl(url.c_str(), true).OpenWithPreferredApplication(false);
 		}
 		return true;
 	}
@@ -3420,7 +3429,7 @@ App::MessageReceived(BMessage* message)
 			const pp::Message* m = _FindMessage(chatId, message->GetInt64("message_id", 0));
 			entry_ref directory;
 			const char* name = message->GetString("name", nullptr);
-			if (m == nullptr || name == nullptr
+			if (m == nullptr || !IsPlainFileName(name)
 				|| message->FindRef("directory", &directory) != B_OK)
 				break;
 			BPath path(&directory);
@@ -3445,7 +3454,7 @@ App::MessageReceived(BMessage* message)
 			std::string fullName = person.id != 0 ? person.Name() : fNames.Chat(chatId);
 			entry_ref directory;
 			const char* name = message->GetString("name", nullptr);
-			if (name == nullptr || message->FindRef("directory", &directory) != B_OK)
+			if (!IsPlainFileName(name) || message->FindRef("directory", &directory) != B_OK)
 				break;
 			BPath path(&directory);
 			path.Append(name);

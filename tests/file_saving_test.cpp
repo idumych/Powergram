@@ -127,6 +127,11 @@ main()
 	attr_info info;
 	CHECK(node.GetAttrInfo("META:url", &info) != B_OK);
 
+	// Names from senders that would leave the folder.
+	CHECK(IsPlainFileName("report.pdf") && IsPlainFileName("..hidden"));
+	CHECK(!IsPlainFileName("../.profile") && !IsPlainFileName("..")
+		&& !IsPlainFileName("") && !IsPlainFileName(nullptr));
+
 	// Tracker's answer to a file dragged out.
 	BMessage reply(B_COPY_TARGET);
 	reply.AddString("be:types", B_FILE_MIME_TYPE);
@@ -177,8 +182,12 @@ main()
 		get_ref_for_path(text.c_str(), &ref);
 		CHECK(ChatFiles::ChatOf(ref) == 0);
 
+		// A chat that left the list loses its file.
+		files.Update({ann});
+		CHECK(access(otherPath.c_str(), F_OK) != 0 && access(renamed.c_str(), F_OK) == 0);
+
 		files.Clear();
-		CHECK(access(renamed.c_str(), F_OK) != 0 && access(otherPath.c_str(), F_OK) != 0);
+		CHECK(access(renamed.c_str(), F_OK) != 0);
 	}
 
 	CHECK(SaveCopy(std::string(dir) + "/missing", dst, "", true) != B_OK);

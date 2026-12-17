@@ -136,17 +136,22 @@ SavePng(BBitmap* bitmap, const char* path)
 }
 
 
+// Named after the time; a second paste in the same second gets " 2", " 3"…,
+// so it doesn't overwrite a picture another Send window is showing.
 BString
-PastedPath(const char* folder, const std::string& extension, int32 index)
+PastedPath(const char* folder, const std::string& extension)
 {
 	time_t now = time(nullptr);
 	struct tm t;
 	localtime_r(&now, &t);
 	std::string name = pp::PastedImageName(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour,
 		t.tm_min, t.tm_sec, extension);
-	if (index > 0)
-		name.insert(name.rfind('.'), " " + std::to_string(index + 1));
 	BPath path(folder, name.c_str());
+	for (int32 index = 2; BEntry(path.Path()).Exists(); index++) {
+		std::string numbered = name;
+		numbered.insert(numbered.rfind('.'), " " + std::to_string(index));
+		path.SetTo(folder, numbered.c_str());
+	}
 	return path.Path();
 }
 
@@ -172,7 +177,7 @@ ClipboardFiles(const char* folder, BMessage* refs)
 	BMessage archive;
 	if (!found && clip != nullptr && clip->FindMessage("image/bitmap", &archive) == B_OK) {
 		BBitmap* bitmap = dynamic_cast<BBitmap*>(BBitmap::Instantiate(&archive));
-		BString path = PastedPath(folder, "png", 0);
+		BString path = PastedPath(folder, "png");
 		if (bitmap != nullptr && SavePng(bitmap, path.String())
 			&& get_ref_for_path(path.String(), &ref) == B_OK) {
 			refs->AddRef("refs", &ref);
@@ -192,7 +197,7 @@ ClipboardFiles(const char* folder, BMessage* refs)
 		if (extension.empty() || clip->FindData(name, B_MIME_TYPE, &data, &size) != B_OK
 			|| size <= 0)
 			continue;
-		BString path = PastedPath(folder, extension, 0);
+		BString path = PastedPath(folder, extension);
 		BFile file(path.String(), B_WRITE_ONLY | B_CREATE_FILE | B_ERASE_FILE);
 		if (file.Write(data, size) != size) {
 			BEntry(path.String()).Remove();

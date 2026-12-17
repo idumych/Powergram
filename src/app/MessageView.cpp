@@ -142,8 +142,11 @@ MessageView::MouseMoved(BPoint where, uint32 transit, const BMessage* drag)
 			BMessage drag = FileDragMessage(name.String(), "text/plain");
 			drag.AddData("text/plain", B_MIME_TYPE, text.String(), text.Length());
 			DragMessage(&drag, _TextFrame(i) & Bounds());
+			// Only this drag's answer counts: an earlier one dropped nowhere
+			// never got one.
 			fDraggedTextId = fSelId;
 			fDraggedText = text;
+			fDraggedMedia = 0;
 		}
 		return;
 	}
@@ -157,6 +160,7 @@ MessageView::MouseMoved(BPoint where, uint32 transit, const BMessage* drag)
 				row.fileType.IsEmpty() ? B_FILE_MIME_TYPE : row.fileType.String());
 			DragMessage(&drag, fLayout[i].media & Bounds());
 			fDraggedMedia = row.id;
+			fDraggedTextId = 0;
 		}
 		fPendingMedia = 0;
 		return;
@@ -1009,8 +1013,6 @@ const MessageView::Measured&
 MessageView::_Measure(const BString& text, bool bold)
 {
 	BFont font(bold ? (&fBold) : (&fPlain));
-	if (fMeasured.size() > 20000)
-		fMeasured.clear();
 	// Plain and bold can differ in size: both are part of the key.
 	char prefix[32];
 	snprintf(prefix, sizeof(prefix), "%c%.2f|", bold ? 'b' : 'p', font.Size());
@@ -1183,6 +1185,11 @@ MessageView::_Wrap(const BString& text, const Measured& m, float width, float* w
 void
 MessageView::_Relayout()
 {
+	// The measuring cache is emptied here only, before any row's
+	// measurements are held: emptying it inside _Measure freed the ones a
+	// caller still read (links and spoilers, after _Width).
+	if (fMeasured.size() > 20000)
+		fMeasured.clear();
 	// Stickers move: where they were drawn is learnt again.
 	for (auto& [key, playing] : fPlaying)
 		playing.spots.clear();
@@ -2126,7 +2133,10 @@ SuggestedFileName(const MessageRow& row)
 	static const char* const kNames[] = {"File", "Photo.jpg", "Sticker.webp",
 		"Video.mp4", "GIF.mp4", "Video message.mp4", "Voice message.ogg",
 		"Icon.hvif", "File"};
-	if (!row.fileName.IsEmpty())
-		return row.fileName;
+	// The sender's name, made safe: it's theirs to choose.
+	BString name = row.fileName;
+	name.ReplaceAll('/', '-');
+	if (IsPlainFileName(name.String()))
+		return name;
 	return kNames[std::min<int32>(std::max<int32>(row.mediaKind, 0), 8)];
 }

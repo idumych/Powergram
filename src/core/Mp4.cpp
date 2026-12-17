@@ -172,12 +172,17 @@ ParseTrack(const std::string& d, const Box& trak, Mp4Video* video)
 	if (chunks == 0 || stscRuns == 0)
 		return false;
 	index = 0;
+	uint32_t previous = 0;
 	for (uint32_t r = 0; r < stscRuns && index < count; r++) {
 		uint32_t first = U32(d, stsc->begin + 8 + 12 * r);
 		uint32_t perChunk = U32(d, stsc->begin + 12 + 12 * r);
 		uint32_t last = r + 1 < stscRuns ? U32(d, stsc->begin + 20 + 12 * r) - 1 : chunks;
-		if (first == 0)
+		// Runs start further on each time and hold samples, as the format
+		// says: runs that go back to chunk 1 again and again would walk
+		// every chunk each time (hours for a crafted 64 MB GIF).
+		if (first <= previous || perChunk == 0)
 			return false;
+		previous = first;
 		for (uint32_t c = first; c <= last && c <= chunks && index < count; c++) {
 			uint64_t at = wide ? U64(d, offsets.begin + 8 + 8 * (c - 1))
 				: U32(d, offsets.begin + 8 + 4 * (c - 1));

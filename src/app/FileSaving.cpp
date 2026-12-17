@@ -212,6 +212,14 @@ SaveCopy(const std::string& from, const std::string& to, const std::string& mime
 }
 
 
+bool
+IsPlainFileName(const char* name)
+{
+	return name != nullptr && name[0] != '\0' && strchr(name, '/') == nullptr
+		&& strcmp(name, ".") != 0 && strcmp(name, "..") != 0;
+}
+
+
 BMessage
 FileDragMessage(const char* name, const char* mimeType)
 {

@@ -296,6 +296,11 @@ TestSendQueue()
 	q.OnObject({{"@type", "error"}, {"code", 429},
 		{"message", "Too Many Requests: retry after 9"}, {"@extra", "q2"}}, 1.0);
 	CHECK(q.PausedUntil() == 10.0);
+	// One method's hours-long wait doesn't stop everything for hours.
+	SendQueue flood(2, 0);
+	flood.OnObject({{"@type", "error"}, {"code", 429},
+		{"message", "Too Many Requests: retry after 20000"}, {"@extra", "q1"}}, 1.0);
+	CHECK(flood.PausedUntil() == 1.0 + SendQueue::kMaxPause);
 	q.OnObject({{"@type", "ok"}, {"@extra", "q3"}}, 1.0);
 	CHECK(q.InFlight() == 0);
 	CHECK(q.Take(5.0).empty());
@@ -640,7 +645,11 @@ TestMedia()
 	files.DownloadFailed(8);
 	requests = files.TakeDownloads();
 	CHECK(requests.size() == 1 && requests[0]["file_id"] == 6);
-	// A download that stopped (network error) frees its slot too.
+	// A message's older copy of the file doesn't free its slot…
+	files.Apply({{"@type", "updateNewMessage"}, {"message",
+		{{"content", {{"document", {{"document", File(6)}}}}}}}});
+	CHECK(files.Active() == 1);
+	// … a download that stopped (network error) does.
 	files.Apply({{"@type", "updateFile"}, {"file", File(6)}});
 	CHECK(files.Active() == 0);
 	// A request dropped before it started (Settings stopped downloading it).
@@ -2055,6 +2064,32 @@ TestLottie()
 	LottieAnimation bad;
 	CHECK(!bad.Load("{}") && !bad.Load("not json") && !bad.Load("{\"layers\":[],\"w\":0}"));
 
+	// A keyframed path whose tangents blow its point count up to 2^63:
+	// nothing is drawn, nothing read past the end.
+	LottieAnimation tangents;
+	CHECK(tangents.Load("{\"fr\":30,\"ip\":0,\"op\":10,\"w\":100,\"h\":100,\"layers\":[{"
+		"\"ty\":4,\"ip\":0,\"op\":10,\"ks\":{},\"shapes\":[{\"ty\":\"sh\",\"ks\":{\"k\":["
+		"{\"t\":0,\"s\":[{\"v\":[]}],\"e\":[{\"v\":[]}],\"to\":[0,1.22978293e19],"
+		"\"ti\":[0,1.22978293e19]},{\"t\":2}]}},{\"ty\":\"fl\",\"c\":{\"k\":[1,0,0]},"
+		"\"o\":{\"k\":100}}]}]}"));
+	CHECK(tangents.Render(1, 100, 100).empty());
+	// 2,000 ellipses under 2,000 fills: each fill collects every ellipse
+	// above it, so without a limit a frame is ~768 million points.
+	std::string many = "{\"fr\":30,\"ip\":0,\"op\":10,\"w\":512,\"h\":512,\"layers\":[{"
+		"\"ty\":4,\"ip\":0,\"op\":10,\"ks\":{},\"shapes\":[";
+	for (int i = 0; i < 2000; i++)
+		many += "{\"ty\":\"el\",\"p\":{\"k\":[256,256]},\"s\":{\"k\":[500,500]}},";
+	for (int i = 0; i < 2000; i++)
+		many += std::string(i ? "," : "") + "{\"ty\":\"fl\",\"c\":{\"k\":[1,0,0]},\"o\":{\"k\":100}}";
+	many += "]}]}";
+	LottieAnimation quadratic;
+	CHECK(quadratic.Load(many));
+	size_t points = 0;
+	for (const LottieItem& item : quadratic.Render(1, 512, 512))
+		for (const auto& contour : item.shape.contours)
+			points += contour.size();
+	CHECK(points > 0 && points <= 2000000);
+
 	// Stickers from strangers: groups nested 200,000 deep load without
 	// overflowing the stack, and a precomp that uses itself four times
 	// draws in bounded time (4^16 draws a frame before).
@@ -2344,6 +2379,36 @@ TestMp4()
 	CHECK(!ParseMp4("not an mp4 file", &video) && !ParseMp4("", &video));
 	CHECK(!ParseMp4(file.substr(0, 40), &video));
 	CHECK(!ParseMp4(read("tests/data/sticker.webm"), &video));
+	// Sample-to-chunk runs that keep going back to chunk 1: refused at
+	// once, not walked (this 880 KB file took 6 s; a 64 MB one, hours).
+	{
+		auto be = [](uint32_t v) {
+			return std::string{(char)(v >> 24), (char)(v >> 16), (char)(v >> 8), (char)v};
+		};
+		auto box = [&](const char* type, const std::string& content) {
+			return be(8 + content.size()) + type + content;
+		};
+		const uint32_t runs = 40000, chunks = 100000;
+		std::string avc(78, '\0');
+		avc[25] = 16;
+		avc[27] = 16;
+		avc += box("avcC", "x");
+		std::string sc = be(0) + be(runs);
+		for (uint32_t r = 0; r < runs; r++)
+			sc += be(r % 2 ? chunks + 1 : 1) + be(0) + be(1);
+		std::string co = be(0) + be(chunks) + std::string(4 * chunks, '\0');
+		std::string stbl = box("stbl", box("stsd", be(0) + be(1) + box("avc1", avc))
+			+ box("stts", be(0) + be(0)) + box("stsz", be(0) + be(1) + be(1))
+			+ box("stsc", sc) + box("stco", co));
+		std::string mdhd(20, '\0');
+		mdhd.replace(12, 4, be(1000));
+		std::string mdia = box("mdia", box("hdlr", be(0) + be(0) + "vide" + std::string(12, '\0'))
+			+ box("mdhd", mdhd) + box("minf", stbl));
+		std::string crafted = box("ftyp", "isom") + box("moov", box("trak", mdia));
+		auto start = std::chrono::steady_clock::now();
+		CHECK(!ParseMp4(crafted, &video));
+		CHECK(std::chrono::steady_clock::now() - start < std::chrono::milliseconds(500));
+	}
 	// A sample table pointing past the end isn't believed.
 	std::string broken = file;
 	size_t stco = broken.find("stco");

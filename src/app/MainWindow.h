@@ -50,7 +50,7 @@ private:
 	void _AskDelete(int64 messageId, bool canSelf, bool canAll);
 	void _SelectChat(int64 chatId);
 	void _SaveDraft();
-	void _ShowChatMenu(int32 index, BPoint where);
+	void _ShowChatMenu(int64 chatId, BPoint where);
 	void _AskDeleteChat(int64 chatId, const char* title, int32 kind);
 	void _SendFiles(const BMessage* message);
 	BBitmap* _Avatar(const BMessage* list, int32 index);

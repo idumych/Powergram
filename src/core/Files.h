@@ -47,7 +47,7 @@ public:
 	int Active() const { return (int)fActive.size(); }
 
 private:
-	void _Record(const json& file, std::vector<int32_t>& completed);
+	void _Record(const json& file, std::vector<int32_t>& completed, bool update);
 	void _Scan(const json& object, std::vector<int32_t>& completed, int depth);
 
 	struct Entry {

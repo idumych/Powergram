@@ -12,7 +12,9 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <set>
 
+#include "FileSaving.h"
 #include "Messages.h"
 
 static const char* kChatIdAttr = "Powergram:chat_id";
@@ -38,13 +40,30 @@ ChatFiles::Update(const std::vector<ChatFile>& chats)
 {
 	if (fFolder.InitCheck() != B_OK)
 		return;
+	// Chats that left the list (archived, left, deleted) lose their file,
+	// or queries would keep finding them.
+	std::set<int64> listed;
+	for (const ChatFile& chat : chats)
+		listed.insert(chat.id);
+	for (auto it = fNames.begin(); it != fNames.end();) {
+		if (listed.count(it->first) == 0) {
+			BEntry(BPath(fFolder.Path(), it->second.c_str()).Path()).Remove();
+			fWritten.erase(it->first);
+			it = fNames.erase(it);
+		} else
+			++it;
+	}
 	for (const ChatFile& chat : chats) {
 		auto written = fWritten.find(chat.id);
 		if (written != fWritten.end() && written->second == chat)
 			continue;
 		// The chat's name, unless another chat has it already.
-		BString leaf(chat.title.empty() ? "Chat" : chat.title.c_str());
+		// Short enough for a file name (255 bytes) with " (id)" added.
+		BString leaf(chat.title.c_str());
 		leaf.ReplaceAll('/', '-');
+		leaf.TruncateChars(50);
+		if (!IsPlainFileName(leaf.String()))
+			leaf = "Chat";
 		for (const auto& other : fNames) {
 			if (other.first != chat.id && other.second == leaf.String()) {
 				leaf << " (" << chat.id << ")";

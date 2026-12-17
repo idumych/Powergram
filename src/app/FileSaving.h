@@ -46,6 +46,11 @@ status_t SaveCopy(const std::string& from, const std::string& to,
 	const std::string& mimeType, bool wait = false,
 	const FileOrigin& origin = FileOrigin());
 
+// Whether `name` stays in the folder it's appended to: not empty, no "/",
+// not "." or "..". File names come from senders, so they are checked
+// wherever one is written.
+bool IsPlainFileName(const char* name);
+
 // Dragging a file out to Tracker before it exists: the drag message offers
 // one (B_COPY_TARGET), Tracker makes an empty file where it's dropped and
 // replies with where; DropTarget reads that reply (false if it isn't one).

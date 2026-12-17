@@ -79,7 +79,9 @@ SendQueue::OnObject(const json& object, double now)
 	if (it != fOutstanding.end())
 		fOutstanding.erase(it);
 
-	int wait = RetryAfter(object);
+	// Long waits are for one method (searchPublicChat, joinChat…), whose
+	// request fails with the error; everything else stops only briefly.
+	int wait = std::min(RetryAfter(object), kMaxPause);
 	if (wait > 0)
 		fPausedUntil = std::max(fPausedUntil, now + wait);
 }

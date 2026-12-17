@@ -319,9 +319,12 @@ FlattenPath(const std::vector<float>& packed, const Matrix& m)
 	if (packed.size() < 2)
 		return contour;
 	contour.closed = packed[0] > 0.5f;
-	size_t count = (size_t)packed[1];
-	if (packed.size() < 2 + count * 6 || count == 0)
+	// The count is a float from the file, possibly interpolated to any
+	// value: checked as one, before it's cast (2^63 * 6 wraps to 0).
+	float declared = packed[1];
+	if (!(declared >= 1 && declared <= (packed.size() - 2) / 6))
 		return contour;
+	size_t count = (size_t)declared;
 	auto vertex = [&](size_t k, int field) {
 		const float* v = &packed[2 + k * 6];
 		float x = v[0] + (field == 1 ? v[2] : field == 2 ? v[4] : 0);
@@ -644,6 +647,10 @@ struct LottieAnimation::Data {
 	// Precomps drawn this frame: a sticker that has each one use another
 	// several times would otherwise mean billions of them per frame.
 	mutable int compBudget = 0;
+	// Points collected this frame: every paint collects the paths above
+	// it, so N shapes and N fills are N² contours (a 2.5 KB sticker asked
+	// for gigabytes). Beyond this, the rest isn't drawn.
+	mutable size_t pointBudget = 0;
 
 	void RenderComp(const Composition& comp, float t, const Matrix& m, float opacity,
 		LottieList& out, int depth) const;
@@ -731,12 +738,20 @@ LottieAnimation::Data::CollectPaths(const std::vector<ShapeItem>& items, size_t 
 	const Matrix& m) const
 {
 	std::vector<Contour> paths;
-	for (size_t i = 0; i < end && i < items.size(); i++) {
+	auto add = [&](Contour&& c) {
+		if (c.points.size() > pointBudget) {
+			pointBudget = 0;
+			return;
+		}
+		pointBudget -= c.points.size();
+		paths.push_back(std::move(c));
+	};
+	for (size_t i = 0; i < end && i < items.size() && pointBudget > 0; i++) {
 		const ShapeItem& item = items[i];
 		if (item.type == "sh") {
 			Contour c = FlattenPath(Evaluate(item.P("ks"), t), m);
 			if (c.points.size() >= 2)
-				paths.push_back(c);
+				add(std::move(c));
 		} else if (item.type == "rc" || item.type == "el") {
 			std::vector<float> p = Evaluate(item.P("p"), t), s = Evaluate(item.P("s"), t);
 			p.resize(2, 0);
@@ -747,7 +762,7 @@ LottieAnimation::Data::CollectPaths(const std::vector<ShapeItem>& items, size_t 
 			Contour c = FlattenPath(packed, m);
 			if (item.direction == 3)
 				std::reverse(c.points.begin(), c.points.end());
-			paths.push_back(c);
+			add(std::move(c));
 		} else if (item.type == "gr") {
 			Matrix inner = m * GroupMatrix(item.items, t, nullptr);
 			std::vector<Contour> more = CollectPaths(item.items, item.items.size(), t, inner);
@@ -1006,6 +1021,7 @@ LottieAnimation::Render(float frame, float width, float height) const
 	scale.a = width / fWidth;
 	scale.d = height / fHeight;
 	fData->compBudget = 1000;
+	fData->pointBudget = 2000000;
 	fData->RenderComp(fData->root, frame, scale, 1, out, 0);
 	return out;
 }

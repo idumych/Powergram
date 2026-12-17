@@ -396,11 +396,12 @@ public:
 			BListView::MouseDown(where);
 			return;
 		}
-		int32 index = IndexOf(where);
-		if (index < 0)
+		// By id: a list update queued meanwhile may reorder the rows.
+		ChatItem* item = dynamic_cast<ChatItem*>(ItemAt(IndexOf(where)));
+		if (item == nullptr)
 			return;
 		BMessage menu(kMsgChatMenu);
-		menu.AddInt32("index", index);
+		menu.AddInt64("chat_id", item->Id());
 		menu.AddPoint("where", ConvertToScreen(where));
 		Window()->PostMessage(&menu);
 	}
@@ -879,15 +880,23 @@ MainWindow::_UpdateChats(const BMessage* incoming)
 		}
 	}
 
+	// The open chat's row, wherever it is now; if it's gone (filtered out,
+	// archived), no row stays highlighted in its place: clicking that row
+	// would then change nothing and its chat would never open.
+	bool found = false;
 	for (int32 i = 0; i < count; i++) {
-		if (static_cast<ChatItem*>(fList->ItemAt(i))->Id() == selected)
+		if (static_cast<ChatItem*>(fList->ItemAt(i))->Id() == selected) {
 			fList->Select(i);
+			found = true;
+		}
 		// The open chat's unread count, for the jump button's badge.
 		if (list->GetInt64("id", i, 0) == fOpenChat) {
 			fMessages->SetUnreadCount(list->GetInt32("unread", i, 0));
 			fMessages->SetUnreadMentions(list->GetInt32("mentions", i, 0));
 		}
 	}
+	if (selected >= 0 && !found)
+		fList->DeselectAll();
 }
 
 
@@ -1682,9 +1691,14 @@ MainWindow::_SaveDraft()
 
 
 void
-MainWindow::_ShowChatMenu(int32 index, BPoint where)
+MainWindow::_ShowChatMenu(int64 chatId, BPoint where)
 {
-	ChatItem* item = dynamic_cast<ChatItem*>(fList->ItemAt(index));
+	ChatItem* item = nullptr;
+	for (int32 i = 0; item == nullptr && i < fList->CountItems(); i++) {
+		ChatItem* row = dynamic_cast<ChatItem*>(fList->ItemAt(i));
+		if (row != nullptr && row->Id() == chatId)
+			item = row;
+	}
 	if (item == nullptr)
 		return;
 	BPopUpMenu* menu = new BPopUpMenu("chat", false, false);
@@ -2275,7 +2289,7 @@ MainWindow::MessageReceived(BMessage* message)
 			}
 			break;
 		case kMsgChatMenu:
-			_ShowChatMenu(message->GetInt32("index", -1), message->GetPoint("where", BPoint()));
+			_ShowChatMenu(message->GetInt64("chat_id", 0), message->GetPoint("where", BPoint()));
 			break;
 		case kMsgChatMenuItem:
 		{

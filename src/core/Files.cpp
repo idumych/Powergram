@@ -6,7 +6,7 @@
 namespace pp {
 
 void
-FileStore::_Record(const json& file, std::vector<int32_t>& completed)
+FileStore::_Record(const json& file, std::vector<int32_t>& completed, bool update)
 {
 	int32_t id = (int32_t)Int(file, "id");
 	if (id == 0)
@@ -25,8 +25,11 @@ FileStore::_Record(const json& file, std::vector<int32_t>& completed)
 		fActive.erase(id);
 		if (!wasComplete)
 			completed.push_back(id);
-	} else if (!active) {
-		fActive.erase(id);  // stopped (gave up, network error): free the slot
+	} else if (!active && update) {
+		// Stopped (gave up, network error): free the slot. Only updateFile
+		// says so; a copy of the file inside a message may be older than
+		// the downloadFile request still waiting to go.
+		fActive.erase(id);
 	}
 }
 
@@ -38,7 +41,7 @@ FileStore::_Scan(const json& object, std::vector<int32_t>& completed, int depth)
 		return;
 	if (object.is_object()) {
 		if (Type(object) == "file")
-			_Record(object, completed);
+			_Record(object, completed, false);
 		for (const auto& item : object.items())
 			if (item.value().is_structured())
 				_Scan(item.value(), completed, depth + 1);
@@ -55,7 +58,7 @@ FileStore::Apply(const json& object)
 {
 	std::vector<int32_t> completed;
 	if (Type(object) == "updateFile")
-		_Record(Field(object, "file"), completed);
+		_Record(Field(object, "file"), completed, true);
 	else
 		_Scan(object, completed, 0);
 	return completed;

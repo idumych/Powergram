@@ -26,7 +26,7 @@ public:
 	std::vector<json> Take(double now);
 
 	// Feed every object TDLib returns: replies free their slot; a flood
-	// error pauses everything for as long as Telegram asks.
+	// error pauses everything for as long as Telegram asks, at most kMaxPause.
 	void OnObject(const json& object, double now);
 
 	void Clear();
@@ -37,6 +37,8 @@ public:
 
 	// Seconds to wait for a flood error, or -1 if it isn't one.
 	static int RetryAfter(const json& error);
+	// The longest a flood error stops everything, in seconds.
+	static const int kMaxPause = 30;
 
 private:
 	std::deque<json> fQueue;
