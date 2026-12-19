@@ -11,6 +11,7 @@
 #include <LayoutBuilder.h>
 #include <ListItem.h>
 #include <ListView.h>
+#include <MimeType.h>
 #include <NodeInfo.h>
 #include <Path.h>
 #include <ScrollView.h>
@@ -246,7 +247,16 @@ SendFilesWindow::SendFilesWindow(BMessenger target, BMessage* send, const char* 
 		BEntry entry(&ref, true);
 		BNode node(&entry);
 		char type[B_MIME_TYPE_LENGTH] = "";
-		BNodeInfo(&node).GetType(type);
+		if (BNodeInfo(&node).GetType(type) != B_OK || type[0] == '\0') {
+			// No type in the file system, as for most files on Linux:
+			// guess from the name and contents, as ProbeFile() does.
+			BPath path;
+			BMimeType guess;
+			if (entry.GetPath(&path) == B_OK
+				&& BMimeType::GuessMimeType(path.Path(), &guess) == B_OK
+				&& guess.Type() != nullptr)
+				strlcpy(type, guess.Type(), sizeof(type));
+		}
 		if (BString(type).StartsWith("image/"))
 			pictures++;
 		fList->AddItem(new FileItem(ref, roundf(em * 3.5f)));
