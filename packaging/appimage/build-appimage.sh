@@ -23,7 +23,12 @@ ROOT=$(pwd)
 # haiku-app.env may override COSMOE_REPO (owner/name on GitHub) and COSMOE_TAG (a commit,
 # tag or branch), e.g. to try upstream haydentech/cosmoe.
 COSMOE_REPO=${COSMOE_REPO:-idumych/hokku}
-COSMOE_TAG=${COSMOE_TAG:-517999b3ab8263c8ed49a492558f8ef0749fa515}
+# At least 0f5fd3c0, which reads an attribute only when its node lists the name:
+# before it the AppImage runtime's squashfuse (0.5.2) aborted on an attribute a
+# node lacks, the mount died and the app died with SIGBUS (0.2.21 run mounted,
+# on attaching a file). b901b6b7 puts the caret where the text ends, ce313586
+# and 3cdfe867 bring pictures and files from the clipboard and X11 drops.
+COSMOE_TAG=${COSMOE_TAG:-3cdfe8679e0b38eda5ba534cab04d968c357a2f7}
 LINUXDEPLOY_TAG=1-alpha-20251107-1
 APPIMAGETOOL_TAG=1.9.1
 case "$(uname -m)" in

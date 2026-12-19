@@ -7,7 +7,12 @@
 #    misses the bundled ones on the very first run from a mounted AppImage
 #    (cosmoe#4), so name them directly. One path only: AddPaths() drops a
 #    character from all but the last entry.
+#  - MALLOC_ARENA_MAX: glibc gives each of TDLib's and the app's threads an
+#    arena of its own, about 18 of them, which held ~150 MB of mostly free
+#    memory after a day. Two are plenty for a chat client. A value the user
+#    set wins.
 HERE=$(dirname "$(readlink -f "$0")")
 export FONTCONFIG_FILE="$HERE/etc/fonts/fonts.conf"
 export TRANSLATORS="$HERE/usr/lib/addons/Translators"
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 exec "$HERE/usr/bin/@APP_NAME@" "$@"
