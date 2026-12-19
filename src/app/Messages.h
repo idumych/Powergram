@@ -48,6 +48,9 @@ enum {
 	kMsgAuthError = 'auer',
 	// app → itself: TDLib has had long enough to say something
 	kMsgAuthTimeout = 'autm',
+	// app → itself: hand memory freed since back to the system (a while
+	// after starting, and after another chat opens)
+	kMsgTrimMemory = 'trmm',
 
 	// login window → app
 	kMsgSubmitApiKey = 'sapi',   // "api_id" (int32), "api_hash"

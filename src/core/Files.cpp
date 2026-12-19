@@ -12,14 +12,23 @@ FileStore::_Record(const json& file, std::vector<int32_t>& completed, bool updat
 	if (id == 0)
 		return;
 	const json& local = Field(file, "local");
+	bool active = Bool(local, "is_downloading_active");
+	// Only files with something here, or on their way, are kept: every
+	// photo, avatar and sticker of every update passes through, and an
+	// entry for each never-downloaded one grew for as long as the app ran.
+	// Path() and Downloaded() say "" and 0 for a file not kept, as before.
+	bool complete = Bool(local, "is_downloading_completed") && !Str(local, "path").empty();
+	if (!complete && Int(local, "downloaded_size") == 0 && !active
+		&& !fWanted.count(id) && !fActive.count(id)) {
+		fFiles.erase(id);
+		return;
+	}
 	Entry& entry = fFiles[id];
 	bool wasComplete = entry.complete;
-	entry.complete = Bool(local, "is_downloading_completed")
-		&& !Str(local, "path").empty();
+	entry.complete = complete;
 	entry.path = entry.complete ? Str(local, "path") : std::string();
 	entry.downloaded = Int(local, "downloaded_size");
 
-	bool active = Bool(local, "is_downloading_active");
 	if (entry.complete) {
 		fWanted.erase(id);
 		fActive.erase(id);

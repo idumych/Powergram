@@ -164,7 +164,8 @@ private:
 	Anchor _SaveAnchor(float viewBottom) const;
 	void _RestoreAnchor(const Anchor& anchor);
 
-	BBitmap* _Bitmap(const MessageRow& row, bool* blurred, bool round = false);
+	// `box`: where it's drawn, which sets how big it's kept.
+	BBitmap* _Bitmap(const MessageRow& row, BRect box, bool* blurred, bool round = false);
 	void _DrawVoice(const MessageRow& row, BRect box, rgb_color fg, float line);
 	void _DrawIcon(const MessageRow& row, BRect box, rgb_color fg);
 	void _DrawFile(const MessageRow& row, BRect box, rgb_color fg, float line);
@@ -172,7 +173,7 @@ private:
 	void _DrawMedia(const MessageRow& row, const Layout& layout, rgb_color fg,
 		float line);
 	void _DrawAvatar(const MessageRow& row, BRect circle);
-	BBitmap* _AvatarBitmap(const MessageRow& row);
+	BBitmap* _AvatarBitmap(const MessageRow& row, BRect circle);
 	void _ClearBitmaps();
 
 	void _Relayout();
@@ -197,10 +198,23 @@ private:
 	// app_server call each, for every reaction on every re-layout, otherwise.
 	std::map<std::string, float> fPillWidths;
 	// Decoded images by path ("mini:<id>" for inline previews), most
-	// recently used first, at most kMaxBitmaps.
-	std::map<std::string, BBitmap*> fBitmaps;
+	// recently used first, at most kBitmapBudget bytes of them.
+	struct Cached {
+		BBitmap* bitmap = nullptr;   // nullptr: doesn't decode, not tried again
+		std::list<std::string>::iterator order;
+		bool shrunk = false;         // smaller than the file: drawn bigger, decode again
+	};
+	// The cached image for `key` (marked as just used), or nullptr in
+	// `*found` false if there's none.
+	BBitmap* _Cached(const std::string& key, bool* found, bool* shrunk = nullptr);
+	// Keeps `bitmap` (owned from now on), then drops the least recently
+	// used past the budget.
+	void _Cache(const std::string& key, BBitmap* bitmap, bool shrunk);
+	void _Uncache(const std::string& key);
+	std::map<std::string, Cached> fBitmaps;
 	std::map<std::string, BBitmap*> fIcons;  // HVIF files, by path and size
 	std::list<std::string> fBitmapOrder;
+	size_t fBitmapBytes = 0;
 	std::set<int64> fRevealed;  // spoilers clicked open
 
 	// Animated stickers on screen, by file: each plays while it's drawn,

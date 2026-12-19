@@ -883,8 +883,8 @@ MainWindow::_UpdateChats(const BMessage* incoming)
 		delete fList->RemoveItem(fList->CountItems() - 1);
 	if (count == 0 && !fLastChats.HasInt64("id")) {
 		// No chats at all (logged out): the old account's photos go.
-		for (auto& [key, bitmap] : fAvatars)
-			delete bitmap;
+		for (auto& [id, avatar] : fAvatars)
+			delete avatar.bitmap;
 		fAvatars.clear();
 	}
 	for (int32 i = 0; i < count; i++) {
@@ -900,6 +900,10 @@ MainWindow::_UpdateChats(const BMessage* incoming)
 			fList->InvalidateItem(i);
 		}
 	}
+	// Every row now has its chat's current photo: the ones replaced go.
+	for (BBitmap* bitmap : fStaleAvatars)
+		delete bitmap;
+	fStaleAvatars.clear();
 
 	// The open chat's row, wherever it is now; if it's gone (filtered out,
 	// archived), no row stays highlighted in its place: clicking that row
@@ -1592,14 +1596,27 @@ MainWindow::_Avatar(const BMessage* list, int32 index)
 	int64 id = list->GetInt64("id", index, 0);
 	std::string key = !path.IsEmpty() ? std::string(path.String())
 		: "mini:" + std::to_string(id);
-	auto it = fAvatars.find(key);
-	if (it != fAvatars.end())
-		return it->second;
+	Avatar& avatar = fAvatars[id];
+	if (avatar.key == key)
+		return avatar.bitmap;
+	// Replaced (the photo came, or changed): another row may still draw
+	// the old one until the list is through.
+	if (avatar.bitmap != nullptr)
+		fStaleAvatars.push_back(avatar.bitmap);
+
+	// Kept at the size the rows draw it (ChatItem: 77% of a row 3.45
+	// lines high), not the photo's 160 px.
+	BFont font;
+	fList->GetFont(&font);
+	font_height fh;
+	font.GetHeight(&fh);
+	float line = ceilf(fh.ascent + fh.descent + fh.leading);
+	int32 side = (int32)ceilf(roundf(ceilf(line * 3.45f) * 0.77f) * 1.5f);
 
 	// A photo that doesn't decode is remembered too, not decoded again.
-	BBitmap* round = RoundAvatar(path.String(), FindBytes(list, "photo_mini", index));
-	fAvatars[key] = round;
-	return round;
+	avatar.key = key;
+	avatar.bitmap = RoundAvatar(path.String(), FindBytes(list, "photo_mini", index), side);
+	return avatar.bitmap;
 }
 
 

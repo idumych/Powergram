@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <set>
 
 #include "../core/Stickers.h"
 #include "BitmapUtils.h"
@@ -317,12 +318,35 @@ StickerGrid::SetMessageText(const char* text)
 void
 StickerGrid::SetStickers(const std::vector<PickerSticker>& stickers, bool keepScroll)
 {
+	// Only the new set's images stay: every set ever opened was kept.
+	std::set<std::string> keep;
+	for (const PickerSticker& s : stickers) {
+		keep.insert(s.imagePath.String());
+		keep.insert("frame:" + std::string(s.animationPath.String()));
+	}
+	for (auto it = fBitmaps.begin(); it != fBitmaps.end();) {
+		if (keep.count(it->first)) {
+			++it;
+			continue;
+		}
+		delete it->second;
+		it = fBitmaps.erase(it);
+	}
 	fStickers = stickers;
 	fMessageText = stickers.empty() ? "No stickers here" : "";
 	_Layout();
 	if (!keepScroll)
 		ScrollTo(0, 0);
 	Invalidate();
+}
+
+
+void
+StickerGrid::ForgetImages()
+{
+	for (auto& [path, bitmap] : fBitmaps)
+		delete bitmap;
+	fBitmaps.clear();
 }
 
 
@@ -356,12 +380,15 @@ StickerGrid::_Layout()
 
 
 BBitmap*
-StickerGrid::_Bitmap(const BString& path)
+StickerGrid::_Bitmap(const BString& path, int32 side)
 {
 	auto it = fBitmaps.find(path.String());
 	if (it != fBitmaps.end())
 		return it->second;
 	BBitmap* bitmap = BTranslationUtils::GetBitmap(path.String());
+	// At the cell's size (a 512 px sticker took 1 MB a cell).
+	if (bitmap != nullptr)
+		bitmap = FitBitmap(bitmap, side, side);
 	fBitmaps[path.String()] = bitmap;  // nullptr too: don't retry
 	return bitmap;
 }
@@ -413,7 +440,8 @@ StickerGrid::Draw(BRect updateRect)
 			continue;
 		BRect box = frame.InsetByCopy(frame.Width() * 0.08f, frame.Height() * 0.08f);
 		const PickerSticker& s = fStickers[i];
-		BBitmap* bitmap = s.imagePath.IsEmpty() ? nullptr : _Bitmap(s.imagePath);
+		BBitmap* bitmap = s.imagePath.IsEmpty() ? nullptr
+			: _Bitmap(s.imagePath, (int32)ceilf((box.Width() + 1) * 1.5f));
 		if (bitmap == nullptr && !s.animationPath.IsEmpty())
 			bitmap = _FirstFrame(s, box.IntegerWidth() + 1);
 		if (bitmap != nullptr) {
@@ -494,6 +522,15 @@ StickerWindow::Show()
 	PopoverWindow::Show();
 	// Ask for the set list each time (it changes when sets are added).
 	fApp.SendMessage(kMsgStickerSetsWanted);
+}
+
+
+void
+StickerWindow::Hide()
+{
+	PopoverWindow::Hide();
+	// Hidden, not deleted, between uses: its images went on taking memory.
+	fGrid->ForgetImages();
 }
 
 

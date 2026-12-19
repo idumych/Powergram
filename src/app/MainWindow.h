@@ -132,7 +132,15 @@ private:
 	int32 fSelfDestruct = 0;         // its timer, seconds
 	BMenuItem* fSecretItem;
 	BMenu* fSelfDestructMenu;
-	std::map<std::string, BBitmap*> fAvatars;   // round chat photos by path
+	// Round chat photos by chat, with what they were made from (the
+	// photo's path, or "mini:<id>" for its preview). A chat's old one goes
+	// when it changes, once no row draws it.
+	struct Avatar {
+		std::string key;
+		BBitmap* bitmap = nullptr;
+	};
+	std::map<int64, Avatar> fAvatars;
+	std::vector<BBitmap*> fStaleAvatars;
 	BView* fComposeBar;         // "Reply to …" / "Edit message", over the entry
 	BStringView* fComposeLabel;
 	PinnedBar* fPinnedBar;     // the pinned message, under the header

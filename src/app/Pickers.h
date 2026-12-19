@@ -88,6 +88,9 @@ public:
 
 	void SetStickers(const std::vector<PickerSticker>& stickers, bool keepScroll);
 	void SetMessageText(const char* text);
+	// Frees the decoded images (the picker was closed); they're decoded
+	// again when drawn.
+	void ForgetImages();
 
 	void Draw(BRect updateRect) override;
 	void MouseDown(BPoint where) override;
@@ -95,7 +98,7 @@ public:
 
 private:
 	void _Layout();
-	BBitmap* _Bitmap(const BString& path);
+	BBitmap* _Bitmap(const BString& path, int32 side);
 	BBitmap* _FirstFrame(const PickerSticker& sticker, int32 side);
 
 	BMessenger fTarget;
@@ -112,6 +115,7 @@ public:
 
 	void MessageReceived(BMessage* message) override;
 	void Show() override;
+	void Hide() override;
 
 private:
 	void _SelectSet(int64 id);

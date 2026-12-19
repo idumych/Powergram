@@ -298,7 +298,10 @@ ChatList::Apply(const json& object)
 			std::map<int64_t, Unseen>& unseen = fUnseen[Int(message, "chat_id")];
 			unseen[Int(message, "id")] = {SenderKey(Field(message, "sender_id")),
 				Bool(message, "contains_unread_mention")};
-			if (unseen.size() > 2000)
+			// The newest 500 a chat: a busy group nobody reads kept 2000
+			// (about 130 KB) each; past 500 unread, an ignored person's
+			// older messages stay in the count.
+			if (unseen.size() > 500)
 				unseen.erase(unseen.begin());
 		}
 		return false;

@@ -32,6 +32,9 @@
 #include <map>
 #include <set>
 #include <sys/utsname.h>
+#if defined(__linux__) && defined(__GLIBC__)
+#include <malloc.h>
+#endif
 
 #if defined(APP_VOS)
 	// V\OS's libbe has BAboutWindow but vos-dev ships no header for it.
@@ -85,6 +88,18 @@ using pp::json;
 // How long TDLib may take to report where the login stands before the login
 // window opens anyway and says so. Generous: an emulated machine is slow.
 static const bigtime_t kAuthTimeout = 20000000;
+
+
+// glibc keeps what's freed in its arenas (one per thread that allocated),
+// so after the startup burst of updates or a chat's images and players
+// going, the memory stays the app's. This gives the free pages back.
+static void
+ReturnFreeMemory()
+{
+#if defined(__linux__) && defined(__GLIBC__)
+	malloc_trim(0);
+#endif
+}
 
 // hey's view of the app: hey Powergram getsuites lists these.
 static property_info kScriptProperties[] = {
@@ -482,6 +497,9 @@ App::ReadyToRun()
 	// if it never answers there is nothing on screen at all to say so.
 	BMessage timeout(kMsgAuthTimeout);
 	BMessageRunner::StartSending(BMessenger(this), &timeout, kAuthTimeout, 1);
+	// Once the first sync's updates have come and gone.
+	BMessage trim(kMsgTrimMemory);
+	BMessageRunner::StartSending(BMessenger(this), &trim, 60000000, 1);
 }
 
 
@@ -961,6 +979,12 @@ App::_OpenChat(int64 id, bool latest, int32 topic)
 	fFiles.ForgetWanted();  // the old chat's photos that haven't started
 	fAutoFiles.clear();
 	fPlayWhenDownloaded.clear();
+	if (!sameChat) {
+		// The old chat's history is gone now, and its images and players
+		// go when the window takes the new one: give that memory back.
+		BMessage trim(kMsgTrimMemory);
+		BMessageRunner::StartSending(BMessenger(this), &trim, 2000000, 1);
+	}
 	if (id == 0)
 		return;
 
@@ -1345,7 +1369,10 @@ App::_SendHistory()
 			r.showAvatar = true;
 			r.senderKey = m.senderIsChat ? -m.senderId : m.senderId;
 			r.avatar = fFiles.Path(photo.fileId).c_str();
-			r.avatarMini = photo.preview;
+			// The preview only until the picture is here: it went with
+			// every row of every update, and the view draws the picture.
+			if (r.avatar.IsEmpty())
+				r.avatarMini = photo.preview;
 			r.initials = pp::Initials(r.sender.String()).c_str();
 			fHistoryFiles.insert(photo.fileId);
 			if (r.avatar.IsEmpty() && photo.fileId != 0)
@@ -2802,6 +2829,10 @@ App::MessageReceived(BMessage* message)
 
 		case kMsgFlushChats:
 			_FlushChats();
+			break;
+
+		case kMsgTrimMemory:
+			ReturnFreeMemory();
 			break;
 
 		case kMsgShowNewChat:

@@ -48,7 +48,14 @@ MessageView::MessageView()
 }
 
 
-static const size_t kMaxBitmaps = 150;
+// Decoded images are kept at up to this many times the size they're
+// drawn: enough for a scaled screen, and a photo at Telegram's 800 px drawn
+// at 400 takes about half its full size.
+static const float kOversample = 1.5f;
+// At most this much of them, least recently drawn dropped first: a count
+// (150) let full-size photos and stickers take 200 MB.
+static const size_t kBitmapBudget = 32 * 1024 * 1024;
+static const size_t kMaxBitmaps = 600;   // entries, undecodable ones too
 // The timer that redraws the animated stickers on screen.
 static const uint32 kMsgAnimationTick = 'mvat';
 
@@ -227,10 +234,11 @@ MessageView::DetachedFromWindow()
 void
 MessageView::_ClearBitmaps()
 {
-	for (auto& [key, bitmap] : fBitmaps)
-		delete bitmap;
+	for (auto& [key, cached] : fBitmaps)
+		delete cached.bitmap;
 	fBitmaps.clear();
 	fBitmapOrder.clear();
+	fBitmapBytes = 0;
 	for (auto& [key, bitmap] : fIcons)
 		delete bitmap;
 	fIcons.clear();
@@ -311,10 +319,27 @@ MessageView::_AnimationTick()
 		++it;
 	}
 	if (!any) {
-		// Nothing on screen plays: the timer stops until one is drawn again.
-		delete fAnimationRunner;
-		fAnimationRunner = nullptr;
-		fAnimationInterval = 0;
+		// Nothing on screen plays. Players kept until the timer was next
+		// needed held their files and decoders for as long as nothing
+		// animated was drawn: they go now, except ones drawn a moment ago
+		// (a redraw may be about to put them back on screen), for which
+		// the timer runs on until they go too.
+		bool recent = false;
+		for (auto it = fPlaying.begin(); it != fPlaying.end();) {
+			if (now - it->second.lastDrawn < 500000) {
+				recent = true;
+				++it;
+				continue;
+			}
+			delete it->second.player;
+			it = fPlaying.erase(it);
+		}
+		if (!recent) {
+			// The timer stops until one is drawn again.
+			delete fAnimationRunner;
+			fAnimationRunner = nullptr;
+			fAnimationInterval = 0;
+		}
 	}
 }
 
@@ -373,23 +398,68 @@ MessageView::_ClearPlayers()
 
 
 BBitmap*
-MessageView::_Bitmap(const MessageRow& row, bool* blurred, bool round)
+MessageView::_Cached(const std::string& key, bool* found, bool* shrunk)
+{
+	auto it = fBitmaps.find(key);
+	*found = it != fBitmaps.end();
+	if (!*found)
+		return nullptr;
+	fBitmapOrder.splice(fBitmapOrder.begin(), fBitmapOrder, it->second.order);
+	if (shrunk != nullptr)
+		*shrunk = it->second.shrunk;
+	return it->second.bitmap;
+}
+
+
+void
+MessageView::_Uncache(const std::string& key)
+{
+	auto it = fBitmaps.find(key);
+	if (it == fBitmaps.end())
+		return;
+	if (it->second.bitmap != nullptr) {
+		fBitmapBytes -= it->second.bitmap->BitsLength();
+		delete it->second.bitmap;
+	}
+	fBitmapOrder.erase(it->second.order);
+	fBitmaps.erase(it);
+}
+
+
+void
+MessageView::_Cache(const std::string& key, BBitmap* bitmap, bool shrunk)
+{
+	_Uncache(key);
+	fBitmapOrder.push_front(key);
+	fBitmaps[key] = {bitmap, fBitmapOrder.begin(), shrunk};
+	if (bitmap != nullptr)
+		fBitmapBytes += bitmap->BitsLength();
+	// The newest two stay whatever their size: a round copy's square was
+	// used just before it, and the caller draws what it was given.
+	while (fBitmapOrder.size() > 2
+		&& (fBitmapBytes > kBitmapBudget || fBitmapOrder.size() > kMaxBitmaps)) {
+		std::string oldest = fBitmapOrder.back();
+		_Uncache(oldest);
+	}
+}
+
+
+BBitmap*
+MessageView::_Bitmap(const MessageRow& row, BRect box, bool* blurred, bool round)
 {
 	if (round) {
 		// A round copy, cached next to the square one.
-		BBitmap* square = _Bitmap(row, blurred, false);
+		BBitmap* square = _Bitmap(row, box, blurred, false);
 		if (square == nullptr)
 			return nullptr;
 		std::string key = (!*blurred ? std::string(row.imagePath.String())
 			: "mini:" + std::to_string(std::hash<std::string>()(row.minithumbnail))) + "#round";
-		auto it = fBitmaps.find(key);
-		if (it != fBitmaps.end())
-			return it->second;
+		bool found;
+		if (BBitmap* cached = _Cached(key, &found))
+			return cached;
 		BBitmap* bitmap = RoundBitmap(square);
-		if (bitmap != nullptr) {
-			fBitmaps[key] = bitmap;
-			fBitmapOrder.push_front(key);
-		}
+		if (bitmap != nullptr)
+			_Cache(key, bitmap, false);
 		return bitmap;
 	}
 
@@ -406,11 +476,15 @@ MessageView::_Bitmap(const MessageRow& row, bool* blurred, bool round)
 	} else
 		return nullptr;
 
-	auto it = fBitmaps.find(key);
-	if (it != fBitmaps.end()) {
-		fBitmapOrder.remove(key);
-		fBitmapOrder.push_front(key);
-		return it->second;
+	bool found, shrunk = false;
+	if (BBitmap* cached = _Cached(key, &found, &shrunk)) {
+		// Kept smaller than the file, for a box that has since grown (a
+		// wider window, larger text) past it: decoded again, below.
+		if (!shrunk || cached->Bounds().Width() >= box.Width()
+			|| cached->Bounds().Height() >= box.Height())
+			return cached;
+		_Uncache(key);
+		_Uncache(key + "#round");
 	}
 
 	BBitmap* bitmap;
@@ -424,17 +498,13 @@ MessageView::_Bitmap(const MessageRow& row, bool* blurred, bool round)
 			// The file didn't decode: fall back to the preview.
 			MessageRow copy = row;
 			copy.imagePath = "";
-			return _Bitmap(copy, blurred, false);
+			return _Bitmap(copy, box, blurred, false);
 		}
 		return nullptr;
 	}
-	fBitmaps[key] = bitmap;
-	fBitmapOrder.push_front(key);
-	while (fBitmapOrder.size() > kMaxBitmaps) {
-		delete fBitmaps[fBitmapOrder.back()];
-		fBitmaps.erase(fBitmapOrder.back());
-		fBitmapOrder.pop_back();
-	}
+	bitmap = FitBitmap(bitmap, std::max<int32>(1, (int32)ceilf((box.Width() + 1) * kOversample)),
+		std::max<int32>(1, (int32)ceilf((box.Height() + 1) * kOversample)), &shrunk);
+	_Cache(key, bitmap, shrunk);
 	return bitmap;
 }
 
@@ -464,9 +534,9 @@ MessageView::_DrawMedia(const MessageRow& row, const Layout& l, rgb_color fg,
 	if (hidden && !row.secret) {
 		MessageRow preview = row;
 		preview.imagePath = "";
-		bitmap = _Bitmap(preview, &blurred);
+		bitmap = _Bitmap(preview, box, &blurred);
 	} else if (!hidden)
-		bitmap = _Bitmap(row, &blurred, row.mediaKind == 5);
+		bitmap = _Bitmap(row, box, &blurred, row.mediaKind == 5);
 	float radius = roundf(line * 0.5f);
 
 	// An animated sticker or a GIF playing: its current frame (a GIF's
@@ -800,7 +870,7 @@ static const rgb_color kAvatarColors[] = {
 
 
 BBitmap*
-MessageView::_AvatarBitmap(const MessageRow& row)
+MessageView::_AvatarBitmap(const MessageRow& row, BRect circle)
 {
 	// Round copies of the downloaded picture, or of its preview; cached
 	// with the other images.
@@ -809,12 +879,13 @@ MessageView::_AvatarBitmap(const MessageRow& row)
 		: "avatarmini:" + std::to_string(row.senderKey);
 	if (row.avatarPath.IsEmpty() && row.avatarPreview.empty())
 		return nullptr;
-	auto it = fBitmaps.find(key);
-	if (it != fBitmaps.end())
-		return it->second;
-	BBitmap* round = RoundAvatar(row.avatarPath.String(), row.avatarPreview);
-	fBitmaps[key] = round;  // nullptr too: don't decode again
-	fBitmapOrder.push_front(key);
+	bool found;
+	BBitmap* cached = _Cached(key, &found);
+	if (found)
+		return cached;
+	BBitmap* round = RoundAvatar(row.avatarPath.String(), row.avatarPreview,
+		std::max<int32>(1, (int32)ceilf((circle.Width() + 1) * kOversample)));
+	_Cache(key, round, false);  // nullptr too: don't decode again
 	return round;
 }
 
@@ -823,7 +894,7 @@ void
 MessageView::_DrawAvatar(const MessageRow& row, BRect circle)
 {
 	SetDrawingMode(B_OP_ALPHA);
-	if (BBitmap* bitmap = _AvatarBitmap(row)) {
+	if (BBitmap* bitmap = _AvatarBitmap(row, circle)) {
 		DrawBitmapAsync(bitmap, bitmap->Bounds(), circle, B_FILTER_BITMAP_BILINEAR);
 		return;
 	}
@@ -887,6 +958,7 @@ MessageView::SetTextScale(float scale)
 	SetFont(&fPlain);
 	fMeasured.clear();
 	fPillWidths.clear();
+	_ClearBitmaps();   // kept at the size they were drawn
 	if (Window() != nullptr) {
 		Anchor anchor = _SaveAnchor(Bounds().bottom);
 		_Relayout();
@@ -974,8 +1046,12 @@ MessageView::SetMessages(const std::vector<MessageRow>& rows, bool scrollToEnd,
 	if (scrollToEnd)
 		anchor.atEnd = true;
 	// No rows: another chat is opening, and message ids repeat between chats.
-	if (rows.empty())
+	if (rows.empty()) {
 		fRevealed.clear();
+		// The old chat's GIFs and stickers stop: each player holds its
+		// file, its decoder and a frame (5-10 MB for a GIF).
+		_ClearPlayers();
+	}
 	fRows = rows;
 	_Relayout();
 	_RestoreAnchor(anchor);
@@ -1189,7 +1265,9 @@ MessageView::_Relayout()
 	// The measuring cache is emptied here only, before any row's
 	// measurements are held: emptying it inside _Measure freed the ones a
 	// caller still read (links and spoilers, after _Width).
-	if (fMeasured.size() > 20000)
+	// 3000 is a few screens of messages in several chats; 20000 (every
+	// message's whole text as a key, and its widths) took 20 MB.
+	if (fMeasured.size() > 3000)
 		fMeasured.clear();
 	if (fPillWidths.size() > 2000)
 		fPillWidths.clear();
