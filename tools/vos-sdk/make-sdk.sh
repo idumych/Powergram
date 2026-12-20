@@ -14,23 +14,24 @@
 set -eu
 
 VOS_VERSION=0.7.0
-# The repo's stable-nightly build of 0.7.0 (commit 91a15a1; git250, the first pin, was pruned).
+# The repo's stable-nightly build of 0.7.0 (commit 45f0181; git250 and git261, the earlier
+# pins, were pruned).
 # The repo has no release suite, so the debs are pinned by hash.
 # shortcut: fails once the repo prunes this build; then pin the newest build of the tag.
-VOS_DEB=0.7.0+git261.91a15a1-1
+VOS_DEB=0.7.0+git271.45f0181-1
 POOL=https://repo.v-os.dev/pool/main/v
 WORK=$(mkdir -p "${1:-.vos-sdk}" && cd "${1:-.vos-sdk}" && pwd)
 SDK=$WORK/sdk
 
 case "$(uname -m)" in
 	x86_64) ARCH=amd64; SUMS="
-32aff283f62a7a3c0e28961ac418d8063c34e4a9a75556a033822c6a80288f8d vos
-4bb5c823df425d50d414bf772840945b1df95999afe1e2975d92cae46735f9e1 vos-dev
-9b54caf90309b8e48d6942e068643c99bad4c758386f4fbbe93434a1751d46ff vos-buildtools" ;;
+246dacbec6b2d7b117fa3528df9798c84c0257be7824df6ca8ff68fc24e9bd24 vos
+f4de008b3e5e746b60fa556cbb444596aba32a32e1515086b6b50018ab56c382 vos-dev
+32107d655e300a719674a60a67e0075a3cc6bd452bac40fe16217a1d7ee3cbb5 vos-buildtools" ;;
 	aarch64) ARCH=arm64; SUMS="
-ea832531627183e3dd6be33207568c9c5ee262b928530c9f0479c0e5bcd0a188 vos
-d959f14657df4e8cf77c8544375cc468b22793d3fce465c08b0ac234ce3f404d vos-dev
-734f47eaf17242b8d87864ab835e6ef2ccb0db236cd634ff9af4fa4da14dad88 vos-buildtools" ;;
+e1803cfd6cd86e679a5a837c3612010068faae7c25e8663c17ad38a5672f2deb vos
+554a80ce1546d4ad4bdb6f227e20f548704ae53c68679073abfde6013e8e9657 vos-dev
+cf36e7eefee4e2f7835470aedfe95a196b9433f9082e666f4379532cb967df81 vos-buildtools" ;;
 	*) echo "make-sdk: unsupported architecture $(uname -m)" >&2; exit 1 ;;
 esac
 
