@@ -187,12 +187,25 @@ public:
 		SetDrawingMode(B_OP_COPY);
 	}
 
-	BSize MinSize() override
+	// One size for all three: BButton's preferred size leaves no room for
+	// the plane, and on Renku the layout gave the button that width, so the
+	// plane covered the label.
+	BSize MinSize() override { return _Size(); }
+	BSize PreferredSize() override { return _Size(); }
+	BSize MaxSize() override { return _Size(); }
+
+private:
+	// Matches Draw(): rounded end, plane, gap, label, rounded end.
+	BSize _Size()
 	{
-		BSize size = BButton::MinSize();
-		size.width += be_plain_font->Size() * 3 + 16;
-		size.height += 4;
-		return size;
+		font_height height;
+		GetFontHeight(&height);
+		float side = ceilf(height.ascent + height.descent);
+		float h = ceilf(BButton::MinSize().height + 4);
+		float radius = (h - 2) / 2;
+		float w = 2 + radius * 0.8f * 2 + side + be_plain_font->Size() * 0.5f
+			+ StringWidth(Label()) + be_plain_font->Size() * 1.5f;
+		return BSize(ceilf(w), h);
 	}
 };
 
