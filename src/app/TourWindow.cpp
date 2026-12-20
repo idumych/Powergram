@@ -366,7 +366,7 @@ private:
 				// Tracker's Find window (Tracker's kFindButton, as Deskbar
 				// asks for it)
 				BMessenger tracker("application/x-vnd.Be-TRAK");
-				tracker.SendMessage('Fbtn');
+				tracker.SendMessage('Tfnd');	// Tracker's kFindButton (tracker_private.h)
 				break;
 			}
 			case kShowHome:
