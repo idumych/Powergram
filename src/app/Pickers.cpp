@@ -125,9 +125,11 @@ EmojiGrid::EmojiGrid(BMessenger target)
 	fHaveEmojiFont(true)
 {
 	SetViewUIColor(B_LIST_BACKGROUND_COLOR);
-	// Without an emoji font (the noto_emoji package) every cell would be
-	// an empty box; say so instead.
-	fHaveEmojiFont = CanDrawEmoji(*be_plain_font, "\xF0\x9F\x98\x80");
+	// Without an emoji font every cell would be an empty box; say so
+	// instead. Haiku's, Renku's and V\OS's app_server fall back to "Noto
+	// Emoji" (monochrome, drawn in the text colour) for emoji; Renku's
+	// draws "Noto Color Emoji" in colour when that is installed.
+	fHaveEmojiFont = HaveEmojiFont(*be_plain_font);
 }
 
 
@@ -213,8 +215,12 @@ EmojiGrid::Draw(BRect updateRect)
 
 	if (!fHaveEmojiFont) {
 		SetHighColor(fg);
-#ifdef APP_COSMOE
+#if defined(APP_COSMOE)
 		DrawString("Emoji need a font: install Noto Color Emoji (fonts-noto-color-emoji).",
+#elif defined(APP_VOS)
+		// The package brings Noto Emoji, which app_server reads when a
+		// session starts.
+		DrawString("Emoji need a font: log out and back in to load Noto Emoji.",
 #else
 		DrawString("Emoji need a font: install the noto_emoji package.",
 #endif

@@ -1,0 +1,15 @@
+Noto Emoji (monochrome), version 3.002, SIL Open Font License 1.1 (OFL.txt).
+
+NotoEmoji-Regular.ttf is the wght=400 instance of Google's variable font
+ofl/notoemoji/NotoEmoji[wght].ttf from github.com/google/fonts (commit
+b979dba422e445492b0eb9951ac52ee0b4d648c3; upstream github.com/googlefonts/emoji-bw),
+made with fontTools:
+
+    fonttools varLib.instancer 'NotoEmoji[wght].ttf' wght=400 \
+        --update-name-table -o NotoEmoji-Regular.ttf
+
+Family "Noto Emoji", style "Regular": the name the app_servers of Haiku,
+Renku OS and VitruvianOS fall back to for emoji. It ships in the packages for
+VitruvianOS (/usr/share/fonts/truetype/powergram) and Renku OS arm64
+(/boot/system/data/fonts/powergram), which have no emoji font package. Haiku
+and Renku x86_64 get the same font from HaikuPorts' noto_emoji package.

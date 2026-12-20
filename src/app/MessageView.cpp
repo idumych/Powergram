@@ -553,11 +553,13 @@ MessageView::_DrawMedia(const MessageRow& row, const Layout& l, rgb_color fg,
 
 	bool emojiDrawable = false;
 	if (bitmap == nullptr && row.mediaKind == 2 && !row.emoji.IsEmpty()) {
-		// Without an emoji font (noto_emoji) the glyph would be an empty box.
+		// Without an emoji font (Noto Emoji, or Noto Color Emoji where
+		// app_server draws colour) the glyph would be an empty box.
 		emojiDrawable = row.emoji.CountChars() > 0 && CanDrawEmoji(fPlain, row.emoji.String());
 	}
 	if (emojiDrawable) {
-		// An animated sticker Haiku can't draw: its emoji, large.
+		// An animated sticker Haiku can't draw: its emoji, large (in the
+		// text colour when the font is monochrome).
 		BFont big((&fPlain));
 		// A whole size: Renku's app_server drops some fallback emoji at
 		// fractional sizes (🎉 at 35.7 pt), though GetHasGlyphs says yes.

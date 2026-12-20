@@ -2,7 +2,9 @@
 # and build-hpkg-arm64.sh share. Sourced from the project root after
 # haiku-app.env, with ARCH, OUT, PKG and REQ (extra requires, one per line,
 # each starting with a newline and a tab) set, and set_attrs, which gives the
-# app its type and signature.
+# app its type and signature. FONTS (optional): font files to ship in
+# data/fonts/<cmd>, where app_server finds them; FONTS_LICENSE their licence
+# (copied to the documentation) and FONTS_LICENSE_NAME its name as Haiku knows it.
 
 # 2. Package tree, relative to the install location (/boot/system)
 rm -rf "$PKG"
@@ -14,6 +16,13 @@ ln -s "../apps/$APP_NAME" "$PKG/bin/$APP_CMD"
 ln -s "../../../../apps/$APP_NAME" \
 	"$PKG/data/deskbar/menu/Applications/${DESKBAR_NAME:-$APP_NAME}"
 cp README.md LICENSE "$PKG/documentation/packages/$APP_CMD/" 2>/dev/null || :
+# Fonts the system has no package for here (build-hpkg-arm64.sh: Noto Emoji).
+if [ -n "${FONTS:-}" ]; then
+	mkdir -p "$PKG/data/fonts/$APP_CMD"
+	cp $FONTS "$PKG/data/fonts/$APP_CMD/"
+	[ -z "${FONTS_LICENSE:-}" ] || cp "$FONTS_LICENSE" \
+		"$PKG/documentation/packages/$APP_CMD/fonts-$(basename "$FONTS_LICENSE")"
+fi
 # Other files the app needs (haiku-app.env: "built-file:path-in-package").
 for pair in ${HPKG_EXTRA_FILES:-}; do
 	from=${pair%%:*}; to=${pair#*:}
@@ -41,6 +50,9 @@ if [ -n "${HPKG_REPLACES:-}" ]; then
 	REPLACES="$REPLACES
 }"
 fi
+LICENSES_MORE=""
+[ -z "${FONTS_LICENSE_NAME:-}" ] || LICENSES_MORE="
+	\"$FONTS_LICENSE_NAME\""
 cat > "$PKG/.PackageInfo" <<EOF
 name			$APP_CMD
 version			$VERSION-$REVISION
@@ -53,7 +65,7 @@ copyrights		{
 	"$COPYRIGHT"
 }
 licenses		{
-	"$LICENSE_NAME"
+	"$LICENSE_NAME"$LICENSES_MORE
 }
 urls			{
 	"$HOMEPAGE"
