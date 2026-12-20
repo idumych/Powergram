@@ -10,15 +10,15 @@ It talks to Telegram through [TDLib](https://github.com/tdlib/td), Telegram's
 own client library, and keeps Paper Plane's layout: the chat list on the left,
 the open chat on the right.
 
-**Preview.** Version 0.2.21 is a preview for Haiku, Renku OS, VitruvianOS and Linux.
+**Preview.** Version 0.2.22 is a preview for Haiku, Renku OS, VitruvianOS and Linux.
 From [Releases](https://github.com/idumych/Powergram/releases):
 
-- Haiku and Renku OS (x86_64): `pkgman install ./powergram-0.2.21-1-x86_64.hpkg`
-- Renku OS (arm64): `pkgman install ./powergram-0.2.21-1-arm64.hpkg`
-- VitruvianOS 0.7 (amd64): `sudo apt install ./powergram_0.2.21-1_amd64.deb`
+- Haiku and Renku OS (x86_64): `pkgman install ./powergram-0.2.22-1-x86_64.hpkg`
+- Renku OS (arm64): `pkgman install ./powergram-0.2.22-1-arm64.hpkg`
+- VitruvianOS 0.7 (amd64): `sudo apt install ./powergram_0.2.22-1_amd64.deb`
   (`_arm64.deb` on ARM, untested)
 - Linux (x86_64 or aarch64, glibc 2.39 or newer, X11 or Wayland):
-  `chmod +x Powergram-0.2.21-x86_64.AppImage && ./Powergram-0.2.21-x86_64.AppImage`
+  `chmod +x Powergram-0.2.22-x86_64.AppImage && ./Powergram-0.2.22-x86_64.AppImage`
   (`-aarch64` on ARM)
 
 The app was called Paper Plane for Haiku up to 0.1.0; Powergram replaces
@@ -352,7 +352,7 @@ The same window on Linux (X11), with the emoji picker in Noto Color Emoji.
 | Renku OS / Haiku R1/beta6, x86_64 | Builds and runs; the package is built in CI on Haiku R1/beta6. The 0.2.21 package was tested on Haiku R1/beta6 in a VM, logged out: the login pages, a made-up key reaching Telegram, the Settings window, `hey`, the Tracker add-on, the replicant surviving a Tracker restart, and the file types and index it registers |
 | Renku OS arm64 | Preview. Tested on Renku's arm64 nightly in an emulated machine, booted from a fresh copy of its image (an image boots only once, RenkuOS/Source#480), not on real hardware: installing, the API key page, my.telegram.org opening in WebPositive, a Paper Plane settings folder moving over, a made-up key reaching Telegram and being rejected, and quitting. Built against Renku's arm64 packages, with voice messages, videos and pictures (Opus, libogg and the translators come from its repositories); no emoji font for arm64 yet |
 | VitruvianOS 0.7, amd64 and arm64 (`.deb`) | Preview. Tested on VitruvianOS 0.7.0 installed onto a 20 GiB disk in a VM: installing with apt, the app signature, a Paper Plane settings folder moving over, the API key page, my.telegram.org opening in NetPlus, a made-up key reaching Telegram and being rejected, and quitting. Voice messages open in the system's player and can't be recorded, and videos, video stickers and the sounds aren't available there. The arm64 package was only checked as a package, never installed or run: there's no working VitruvianOS arm64 machine to test it on |
-| Linux, x86_64 and aarch64 (AppImage, built with Hokku) | Preview: the login, the main window and the pickers run under X11 here, and CI starts both AppImages under X11 and Wayland. Not yet used with a real account. Voice messages and videos open in the desktop's player |
+| Linux, x86_64 and aarch64 (AppImage, built with Hokku) | Preview: the login, the main window and the pickers run under X11 here, and CI starts both AppImages under X11 and Wayland. The 0.2.22 AppImage was tested mounted (as it runs for users) on Ubuntu 24.04 in a VM: the API key page, the text cursor after kerned text, and Hokku's clipboard (pictures and copied files) and X11 file drops with the AppImage's own libraries. Attaching in a chat and drag and drop from a real file manager weren't tried. Voice messages and videos open in the desktop's player |
 
 ## Building
 
