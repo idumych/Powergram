@@ -345,7 +345,8 @@ ParseMedia(const json& content, Message& m)
 	}
 	else if (type == "messageAnimatedEmoji") {
 		// Telegram animates it with a sticker: its still image when Haiku
-		// can decode one (in colour, which emoji fonts aren't on Haiku),
+		// can decode one (in colour; Haiku's and V\OS's app_server draw
+		// emoji fonts in one colour, only Renku's draws colour ones),
 		// else the emoji itself, large and without a bubble.
 		m.media = StickerMedia(Field(Field(content, "animated_emoji"), "sticker"));
 		m.media.kind = Media::kSticker;
@@ -1341,6 +1342,7 @@ ParseTopic(const json& forumTopic)
 	Topic topic;
 	ParseTopicInfo(Field(forumTopic, "info"), topic);
 	topic.unread = (int32_t)Int(forumTopic, "unread_count");
+	topic.mentions = (int32_t)Int(forumTopic, "unread_mention_count");
 	topic.lastReadInbox = Int(forumTopic, "last_read_inbox_message_id");
 	topic.lastMessageId = Int(Field(forumTopic, "last_message"), "id");
 	return topic;
@@ -1357,6 +1359,149 @@ ParseTopics(const json& forumTopics)
 	for (const json& t : list)
 		topics.push_back(ParseTopic(t));
 	return topics;
+}
+
+
+void
+TopicList::Reset(int64_t chatId)
+{
+	fChatId = chatId;
+	fTopics.clear();
+}
+
+
+const Topic*
+TopicList::Find(int32_t id) const
+{
+	for (const Topic& t : fTopics)
+		if (t.id == id)
+			return &t;
+	return nullptr;
+}
+
+
+Topic*
+TopicList::_Find(int32_t id)
+{
+	for (Topic& t : fTopics)
+		if (t.id == id)
+			return &t;
+	return nullptr;
+}
+
+
+void
+TopicList::Set(const Topic& topic)
+{
+	if (Topic* known = _Find(topic.id))
+		*known = topic;
+	else
+		fTopics.push_back(topic);
+}
+
+
+bool
+TopicList::Apply(const json& update, std::vector<int32_t>& ask)
+{
+	if (fChatId == 0)
+		return false;
+	const std::string type = Type(update);
+	if (type == "updateForumTopicInfo") {
+		// Created, renamed, closed or reopened.
+		const json& info = Field(update, "info");
+		if (Int(info, "chat_id") != fChatId)
+			return false;
+		int32_t id = (int32_t)Int(info, "forum_topic_id");
+		Topic* t = _Find(id);
+		if (t == nullptr) {
+			fTopics.push_back(Topic());
+			t = &fTopics.back();
+		}
+		ParseTopicInfo(info, *t);
+		return true;
+	}
+	if (type == "updateForumTopic") {
+		// Read here or elsewhere, or marked unread.
+		if (Int(update, "chat_id") != fChatId)
+			return false;
+		int32_t id = (int32_t)Int(update, "forum_topic_id");
+		Topic* t = _Find(id);
+		if (t == nullptr) {
+			ask.push_back(id);
+			return false;
+		}
+		t->mentions = (int32_t)Int(update, "unread_mention_count");
+		int64_t read = Int(update, "last_read_inbox_message_id");
+		if (read != t->lastReadInbox) {
+			t->lastReadInbox = read;
+			if (t->lastMessageId != 0 && read >= t->lastMessageId)
+				t->unread = 0;
+			else
+				ask.push_back(id);   // how many are left isn't said
+		}
+		return true;
+	}
+	bool sent = type == "updateMessageSendSucceeded";
+	if (type != "updateNewMessage" && !sent)
+		return false;
+	const json& m = Field(update, "message");
+	if (Int(m, "chat_id") != fChatId)
+		return false;
+	int32_t id = (int32_t)Int(Field(m, "topic_id"), "forum_topic_id");
+	if (id == 0)
+		return false;
+	Topic* t = _Find(id);
+	if (t == nullptr) {
+		// A topic not listed yet (new, or the list still coming).
+		ask.push_back(id);
+		return false;
+	}
+	// Ours being sent has a temporary id, larger than the real one to come.
+	if (!Field(m, "sending_state").is_object()) {
+		int64_t messageId = Int(m, "id");
+		if (messageId > t->lastMessageId)
+			t->lastMessageId = messageId;
+	}
+	if (!sent && !Bool(m, "is_outgoing") && Int(m, "id") > t->lastReadInbox) {
+		t->unread++;
+		if (Bool(m, "contains_unread_mention"))
+			t->mentions++;
+	}
+	return true;
+}
+
+
+int32_t
+TopicList::TotalUnread() const
+{
+	int32_t total = 0;
+	for (const Topic& t : fTopics)
+		total += t.unread;
+	return total;
+}
+
+
+int32_t
+TopicList::TotalMentions() const
+{
+	int32_t total = 0;
+	for (const Topic& t : fTopics)
+		total += t.mentions;
+	return total;
+}
+
+
+std::string
+TopicLabel(const std::string& name, bool closed, int32_t unread, int32_t mentions)
+{
+	std::string label = name;
+	if (closed)
+		label += " (closed)";
+	if (unread > 0)
+		label += " (" + std::to_string(unread) + ")";
+	if (mentions > 0)
+		label += " @";
+	return label;
 }
 
 } // namespace pp

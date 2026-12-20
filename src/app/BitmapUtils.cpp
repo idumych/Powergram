@@ -187,3 +187,16 @@ CanDrawEmoji(const BFont& font, const char* emoji)
 	return has[0];
 #endif
 }
+
+
+bool
+HaveEmojiFont(const BFont& font)
+{
+	// 😀 🥳 🍕 🚀
+	static const char* const kSamples[] = {"\xF0\x9F\x98\x80", "\xF0\x9F\xA5\xB3",
+		"\xF0\x9F\x8D\x95", "\xF0\x9F\x9A\x80"};
+	for (const char* emoji : kSamples)
+		if (!CanDrawEmoji(font, emoji))
+			return false;
+	return true;
+}

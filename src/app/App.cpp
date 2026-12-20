@@ -79,6 +79,8 @@ extern "C" BView* instantiate_deskbar_item(float maxWidth, float maxHeight);
 #include "Settings.h"
 #include "SettingsWindow.h"
 #include "TdClient.h"
+#include "TourWindow.h"
+#include "HelpWindow.h"
 #include "VoicePlayer.h"
 #include "VoiceRecorder.h"
 
@@ -303,15 +305,18 @@ private:
 	std::map<int64, std::vector<pp::StickerItem>> fStickers;
 	int64 fPickerSet = -1;
 	std::unique_ptr<pp::ChatHistory> fHistory;   // the open chat, if any
-	std::vector<pp::Topic> fTopics;   // the open chat's forum topics
-	// Asks for one of the open forum's topics again, unless that's already
-	// on its way: a busy forum would otherwise ask once per new message.
+	pp::TopicList fTopics;   // the open chat's forum topics
+	// Asks for one of the open forum's topics again. If that's already on
+	// its way, once more when it comes: the answer may predate the change.
 	void _AskTopic(int32 topic)
 	{
 		if (fTopicsAsked.insert(topic).second)
 			_Send(pp::request::GetTopic(fHistory->ChatId(), topic));
+		else
+			fTopicsAgain.insert(topic);
 	}
 	std::set<int32> fTopicsAsked;
+	std::set<int32> fTopicsAgain;
 	// Topic icons (custom emoji) by emoji id, those asked for, and their
 	// files being downloaded.
 	std::map<int64, pp::StickerItem> fTopicIcons;
@@ -320,6 +325,8 @@ private:
 	const pp::Topic* _Topic(int32 id) const;
 	// Adds the topic, or replaces the one with its id.
 	void _SetTopic(const pp::Topic& topic);
+	// A topic update or new message, into fTopics; the menu redrawn.
+	void _ApplyTopics(const json& update);
 	void _SendTopics();
 	int fHistoryPages;        // history requests for the current page
 	int64 fFirstUnread = 0;   // read up to here when the chat was opened
@@ -343,6 +350,7 @@ private:
 	BMessageRunner* fFlushRunner;
 	bool fQuitting;
 	bool fClosed;
+	bool fTourOffered = false;   // shown this run, after the login
 	BMessage fPendingFiles;   // dropped before there were chats to pick from
 	ChatFiles fChatFiles;     // the main list as files, for Tracker and queries
 	std::string fPendingLink;  // a tg: link from before there were chats
@@ -676,35 +684,25 @@ App::_HandleObject(const json& object)
 		}
 		return;
 	}
-	if (type == "updateForumTopicInfo" && fHistory != nullptr) {
-		// Created, renamed, closed or reopened, here or elsewhere.
-		const json& info = pp::Field(object, "info");
-		if (pp::Int(info, "chat_id") == fHistory->ChatId()) {
-			pp::Topic t;
-			if (const pp::Topic* known = _Topic((int32)pp::Int(info, "forum_topic_id")))
-				t = *known;
-			pp::ParseTopicInfo(info, t);
-			_SetTopic(t);
-			_SendTopics();
-		}
-		return;
-	}
-	if (type == "updateForumTopic" && fHistory != nullptr) {
-		// Read state changed: the topic again, for its unread count.
-		if (pp::Int(object, "chat_id") == fHistory->ChatId())
-			_AskTopic((int32)pp::Int(object, "forum_topic_id"));
+	if ((type == "updateForumTopicInfo" || type == "updateForumTopic")
+		&& fHistory != nullptr) {
+		// Created, renamed, closed or reopened; or read (in the open topic
+		// too, as it's viewed), here or elsewhere.
+		_ApplyTopics(object);
 		return;
 	}
 	if (extra.rfind("topic:", 0) == 0) {
 		// "topic:<chat>:<topic>": answered, so it may be asked for again.
 		size_t colon = extra.find(':', 6);
-		if (colon != std::string::npos)
-			fTopicsAsked.erase(atoi(extra.c_str() + colon + 1));
-		if (type == "forumTopic" && fHistory != nullptr
-			&& fHistory->ChatId() == atoll(extra.c_str() + 6)) {
+		int32 id = colon != std::string::npos ? atoi(extra.c_str() + colon + 1) : 0;
+		fTopicsAsked.erase(id);
+		bool open = fHistory != nullptr && fHistory->ChatId() == atoll(extra.c_str() + 6);
+		if (type == "forumTopic" && open) {
 			_SetTopic(pp::ParseTopic(object));
 			_SendTopics();
 		}
+		if (fTopicsAgain.erase(id) > 0 && open)
+			_AskTopic(id);
 		return;
 	}
 	if (extra == "topic_icons") {
@@ -941,13 +939,9 @@ App::_HandleObject(const json& object)
 		_ScheduleChatFlush();
 	if (type == "updateChatFolders")
 		_SendChatLists();
-	if (type == "updateNewMessage" && fHistory != nullptr && !fTopics.empty()) {
-		// A message in one of the open forum's topics: its unread count.
-		const json& m = pp::Field(object, "message");
-		int32 topic = (int32)pp::Int(pp::Field(m, "topic_id"), "forum_topic_id");
-		if (pp::Int(m, "chat_id") == fHistory->ChatId() && topic != 0)
-			_AskTopic(topic);
-	}
+	if ((type == "updateNewMessage" || type == "updateMessageSendSucceeded")
+		&& fHistory != nullptr && !fTopics.Empty())
+		_ApplyTopics(object);   // a message in one of the open forum's topics
 	if (fHistory != nullptr && fHistory->Apply(object)) {
 		bool newMessage = type == "updateNewMessage";
 		_FlushHistory(newMessage
@@ -989,8 +983,9 @@ App::_OpenChat(int64 id, bool latest, int32 topic)
 		return;
 
 	if (!sameChat) {
-		fTopics.clear();
+		fTopics.Reset(id);
 		fTopicsAsked.clear();
+		fTopicsAgain.clear();
 	}
 	fHistory = std::make_unique<pp::ChatHistory>(id, topic);
 	fPinned = pp::PinnedMessages(id);
@@ -1044,22 +1039,26 @@ App::_OpenChat(int64 id, bool latest, int32 topic)
 const pp::Topic*
 App::_Topic(int32 id) const
 {
-	for (const pp::Topic& t : fTopics)
-		if (t.id == id)
-			return &t;
-	return nullptr;
+	return fTopics.Find(id);
 }
 
 
 void
 App::_SetTopic(const pp::Topic& topic)
 {
-	for (pp::Topic& t : fTopics)
-		if (t.id == topic.id) {
-			t = topic;
-			return;
-		}
-	fTopics.push_back(topic);
+	fTopics.Set(topic);
+}
+
+
+void
+App::_ApplyTopics(const json& update)
+{
+	std::vector<int32_t> ask;
+	bool changed = fTopics.Apply(update, ask);
+	for (int32_t id : ask)
+		_AskTopic(id);
+	if (changed)
+		_SendTopics();
 }
 
 
@@ -1071,11 +1070,14 @@ App::_SendTopics()
 	BMessage list(kMsgTopics);
 	list.AddInt64("chat_id", fHistory->ChatId());
 	list.AddInt32("topic", fHistory->TopicId());
+	list.AddInt32("all_unread", fTopics.TotalUnread());
+	list.AddInt32("all_mentions", fTopics.TotalMentions());
 	std::vector<int64_t> askIcons;
-	for (const pp::Topic& t : fTopics) {
+	for (const pp::Topic& t : fTopics.Topics()) {
 		list.AddInt32("id", t.id);
 		list.AddString("name", t.name.c_str());
 		list.AddInt32("unread", t.unread);
+		list.AddInt32("mentions", t.mentions);
 		list.AddBool("closed", t.closed);
 		list.AddInt32("color", (int32)t.color);
 		// The icon's image, or an animated one's file to draw a frame of;
@@ -2620,6 +2622,13 @@ App::_HandleAuth()
 			}
 			fOnline = -1;
 			_SetOnline(fActive);
+			// The tour, once: over the main window, never over the login.
+			// Its "Don't show this again" starts ticked, so it stays away
+			// unless the user unticks it.
+			if (!fTourOffered && !fSettings.tourHidden) {
+				fTourOffered = true;
+				ShowTourWindow(true);
+			}
 			return;
 
 		case AuthStep::Closed:
@@ -3083,6 +3092,25 @@ App::MessageReceived(BMessage* message)
 				fSettingsWindow->Unlock();
 			}
 			break;
+
+		case kMsgShowHelp:
+			ShowHelpWindow();
+			break;
+
+		case kMsgShowTour:
+			fTourOffered = true;
+			ShowTourWindow(fSettings.tourHidden);
+			break;
+
+		case kMsgTourDone:
+		{
+			bool hidden = message->GetBool("don't show", fSettings.tourHidden);
+			if (hidden != fSettings.tourHidden) {
+				fSettings.tourHidden = hidden;
+				fSettings.Save();
+			}
+			break;
+		}
 
 		case kMsgSettingsChanged:
 			fPrefs = AppSettings::FromMessage(message);

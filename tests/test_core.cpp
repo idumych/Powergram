@@ -377,6 +377,81 @@ TestForumTopics()
 	CHECK(request::TopicIcons({icon.customEmojiId})["custom_emoji_ids"][0]
 		== 5312536423851630001LL);
 	CHECK(request::GetTopic(42, 4)["@extra"] == "topic:42:4");
+}
+
+
+static void
+TestTopicUnread()
+{
+	auto inTopic = [](int64_t id, int32_t topic, bool outgoing, bool mention) {
+		json m = Msg(42, id, "hi");
+		m["topic_id"] = {{"@type", "messageTopicForum"}, {"forum_topic_id", topic}};
+		m["is_outgoing"] = outgoing;
+		m["contains_unread_mention"] = mention;
+		return json{{"@type", "updateNewMessage"}, {"message", m}};
+	};
+	TopicList list(42);
+	std::vector<int32_t> ask;
+	CHECK(list.Empty());
+	list.Set(ParseTopic({{"info", {{"forum_topic_id", 5}, {"name", "Bugs"}}},
+		{"unread_count", 2}, {"unread_mention_count", 1},
+		{"last_read_inbox_message_id", 10}, {"last_message", {{"id", 12}}}}));
+	const Topic* bugs = list.Find(5);
+	CHECK(bugs != nullptr && bugs->unread == 2 && bugs->mentions == 1);
+
+	// New messages count; ours and other chats' don't.
+	CHECK(list.Apply(inTopic(13, 5, false, false), ask) && ask.empty());
+	CHECK(list.Apply(inTopic(14, 5, false, true), ask));
+	CHECK(list.Apply(inTopic(15, 5, true, false), ask));
+	json elsewhere = inTopic(16, 5, false, false);
+	elsewhere["message"]["chat_id"] = 43;
+	CHECK(!list.Apply(elsewhere, ask));
+	bugs = list.Find(5);
+	CHECK(bugs->unread == 4 && bugs->mentions == 2 && bugs->lastMessageId == 15);
+	CHECK(list.TotalUnread() == 4 && list.TotalMentions() == 2);
+
+	// One being sent has a temporary id; its real one comes later.
+	json sending = inTopic(1000, 5, true, false);
+	sending["message"]["sending_state"] = {{"@type", "messageSendingStatePending"}};
+	CHECK(list.Apply(sending, ask) && list.Find(5)->lastMessageId == 15);
+	json sent = inTopic(17, 5, true, false);
+	sent["@type"] = "updateMessageSendSucceeded";
+	CHECK(list.Apply(sent, ask) && list.Find(5)->lastMessageId == 17
+		&& list.Find(5)->unread == 4);
+
+	// Read part of the way: the count isn't sent, so ask for the topic.
+	CHECK(list.Apply({{"@type", "updateForumTopic"}, {"chat_id", 42}, {"forum_topic_id", 5},
+		{"last_read_inbox_message_id", 13}, {"unread_mention_count", 1}}, ask));
+	CHECK(ask == std::vector<int32_t>{5} && list.Find(5)->mentions == 1);
+	ask.clear();
+	// Read to the end (in the open topic, say): none left, no need to ask.
+	CHECK(list.Apply({{"@type", "updateForumTopic"}, {"chat_id", 42}, {"forum_topic_id", 5},
+		{"last_read_inbox_message_id", 17}, {"unread_mention_count", 0}}, ask));
+	CHECK(ask.empty() && list.Find(5)->unread == 0 && list.TotalMentions() == 0);
+	// Older messages arriving late, already read, don't count.
+	CHECK(list.Apply(inTopic(11, 5, false, false), ask) && list.Find(5)->unread == 0);
+
+	// Topics not listed yet are asked for; new ones from their info.
+	CHECK(!list.Apply(inTopic(20, 9, false, false), ask) && ask == std::vector<int32_t>{9});
+	ask.clear();
+	CHECK(list.Apply({{"@type", "updateForumTopicInfo"}, {"info", {{"chat_id", 42},
+		{"forum_topic_id", 9}, {"name", "New"}}}}, ask));
+	CHECK(list.Find(9) != nullptr && list.Find(9)->name == "New" && list.Topics().size() == 2);
+	// Renamed: the counts stay.
+	list.Set(ParseTopic({{"info", {{"forum_topic_id", 9}, {"name", "New"}}},
+		{"unread_count", 3}}));
+	CHECK(list.Apply({{"@type", "updateForumTopicInfo"}, {"info", {{"chat_id", 42},
+		{"forum_topic_id", 9}, {"name", "Renamed"}}}}, ask));
+	CHECK(list.Find(9)->name == "Renamed" && list.Find(9)->unread == 3);
+	CHECK(list.TotalUnread() == 3);
+
+	list.Reset(43);
+	CHECK(list.Empty() && list.ChatId() == 43);
+	CHECK(!TopicList().Apply(inTopic(1, 5, false, false), ask));
+
+	CHECK(TopicLabel("Bugs", false, 0, 0) == "Bugs");
+	CHECK(TopicLabel("Bugs", false, 3, 0) == "Bugs (3)");
+	CHECK(TopicLabel("Bugs", true, 3, 1) == "Bugs (closed) (3) @");
 
 	// Pages: the next one from the reply's offsets, none after the last.
 	json page = {{"topics", json::array({json::object()})}, {"next_offset_date", 50},
@@ -2664,6 +2739,7 @@ main()
 	TestSendQueue();
 	TestChatHistory();
 	TestForumTopics();
+	TestTopicUnread();
 	TestRepliesAndForwards();
 	TestNotifications();
 	TestMedia();

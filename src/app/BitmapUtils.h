@@ -35,5 +35,12 @@ BBitmap* RoundAvatar(const char* path, const std::string& preview, int32 maxSide
 BString SizeText(int64 bytes);
 
 // Whether `emoji` (its first character) draws with `font`, emoji fonts
-// falling back included, rather than as an empty box.
+// falling back included, rather than as an empty box. On Haiku, Renku and
+// V\OS app_server falls back to Noto Emoji (monochrome) or, on Renku,
+// Noto Color Emoji; on Linux, fontconfig's colour emoji font.
 bool CanDrawEmoji(const BFont& font, const char* emoji);
+
+// Whether an emoji font is there for `font` to fall back to: a few emoji
+// that only emoji fonts have (Noto Sans Symbols 2 has some, such as 😀,
+// and drew those while the rest were empty boxes on VitruvianOS).
+bool HaveEmojiFont(const BFont& font);
