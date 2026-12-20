@@ -211,10 +211,13 @@ public:
 		BMessage list(kMsgTopics);
 		list.AddInt64("chat_id", kGroup);
 		list.AddInt32("topic", open);
+		list.AddInt32("all_unread", 16);
+		list.AddInt32("all_mentions", 1);
 		for (const auto& t : topics) {
 			list.AddInt32("id", t.id);
 			list.AddString("name", t.name);
 			list.AddInt32("unread", t.unread);
+			list.AddInt32("mentions", t.id == 3 ? 1 : 0);
 			list.AddBool("closed", t.closed);
 			list.AddInt32("color", t.color);
 			BPath icon;

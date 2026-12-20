@@ -1941,7 +1941,10 @@ MainWindow::MessageReceived(BMessage* message)
 				item->SetMarked(topic == open);
 				fTopicMenu->AddItem(item);
 			};
-			add("All messages", 0, 0, nullptr);
+			// Counts in the labels, so the closed field shows the open
+			// topic's (or all of them) too.
+			add(pp::TopicLabel("All messages", false, message->GetInt32("all_unread", 0),
+				message->GetInt32("all_mentions", 0)).c_str(), 0, 0, nullptr);
 			fTopicMenu->AddSeparatorItem();
 			const char* name;
 			for (int32 i = 0; message->FindString("name", i, &name) == B_OK; i++) {
@@ -1951,12 +1954,9 @@ MainWindow::MessageReceived(BMessage* message)
 					fTopicClosed = closed;
 					fTopicName = name;
 				}
-				BString label(name);
-				if (closed)
-					label << " (closed)";
-				if (int32 unread = message->GetInt32("unread", i, 0))
-					label << " (" << unread << ")";
-				add(label, id, message->GetInt32("color", i, 0),
+				std::string label = pp::TopicLabel(name, closed,
+					message->GetInt32("unread", i, 0), message->GetInt32("mentions", i, 0));
+				add(label.c_str(), id, message->GetInt32("color", i, 0),
 					_TopicIcon(message->GetString("icon", i, ""),
 						message->GetInt32("icon_format", i, 0)));
 			}

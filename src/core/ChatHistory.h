@@ -292,6 +292,7 @@ struct Topic {
 	int32_t id = 0;
 	std::string name;
 	int32_t unread = 0;
+	int32_t mentions = 0;       // unread messages mentioning or replying to us
 	int64_t lastReadInbox = 0;  // incoming messages up to this id were read
 	int64_t lastMessageId = 0;
 	bool closed = false;
@@ -305,6 +306,45 @@ Topic ParseTopic(const json& forumTopic);
 void ParseTopicInfo(const json& info, Topic& topic);
 // The topics in a forumTopics reply, in its order.
 std::vector<Topic> ParseTopics(const json& forumTopics);
+
+// The open forum's topics, their unread and mention counts kept live.
+// updateForumTopic carries the new read position but no unread count, so a
+// topic read only part of the way has to be asked for again (`ask`); new
+// messages are counted here.
+class TopicList {
+public:
+	explicit TopicList(int64_t chatId = 0) : fChatId(chatId) {}
+
+	// Another chat: no topics until they come.
+	void Reset(int64_t chatId);
+	int64_t ChatId() const { return fChatId; }
+	bool Empty() const { return fTopics.empty(); }
+	const std::vector<Topic>& Topics() const { return fTopics; }
+	const Topic* Find(int32_t id) const;
+	// A topic as TDLib gave it (forumTopic): added, or replacing ours.
+	void Set(const Topic& topic);
+
+	// Applies updateForumTopicInfo, updateForumTopic, updateNewMessage and
+	// updateMessageSendSucceeded for this chat; true if a topic changed.
+	// Topics whose unread count is no longer known, or that aren't known
+	// at all, go into `ask` (for getForumTopic).
+	bool Apply(const json& update, std::vector<int32_t>& ask);
+
+	// For All messages: the topics' unread messages and mentions.
+	int32_t TotalUnread() const;
+	int32_t TotalMentions() const;
+
+private:
+	Topic* _Find(int32_t id);
+
+	int64_t fChatId;
+	std::vector<Topic> fTopics;
+};
+
+// A topic menu item's label: "Bugs (3)", "Bugs (closed)", "Bugs (3) @"
+// with unread mentions.
+std::string TopicLabel(const std::string& name, bool closed, int32_t unread,
+	int32_t mentions);
 
 // A file being sent, as found on disk: a photo, a video Telegram plays
 // (with its size and length), a GIF (sent as an animation, which loops),

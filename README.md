@@ -44,7 +44,9 @@ made-up data so far.
   unread, mute, pin, archive or delete
 - Groups with topics (forums): a Topic menu under the chat's name shows
   one topic or all messages, each topic with its icon (its emoji, or its
-  colour) and unread count; a topic opens at its first unread message, and
+  colour), unread count and an @ for unread mentions, kept up to date as
+  messages come and are read, and All messages with the total (which the
+  closed menu shows too); a topic opens at its first unread message, and
   what you send (and that you're typing) goes to the topic you're in.
   Chat > New topic, Rename topic and Close topic, where Telegram allows
   you. So far only tried with made-up data, not a real account
