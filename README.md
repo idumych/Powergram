@@ -135,6 +135,9 @@ made-up data so far.
   add-on, your chats as files with live queries, a Desktop replicant, `tg:`
   links and scripting with `hey`. See
   [Files, Tracker and scripting](#files-tracker-and-scripting-haiku-and-renku-os)
+- A Help menu: "Files, Tracker and scripting…" explains these features, and
+  "What's new…" is a guided tour of them, shown once after you first log in,
+  whose Show me buttons open the folder, window or query each page is about
 - Read receipts, typing status and online status sent the way the official
   apps send them, and every request throttled (a few at a time, and a pause
   of up to 30 seconds when Telegram asks to wait)
@@ -157,6 +160,11 @@ files, queries, Tracker, replicants and scripting. They were built and tried
 logged out (the attributes, the add-on, the replicant, the file types and
 `hey`); the parts that need your chats, such as dragging things out of a
 chat, haven't been tried with a real account yet.
+
+The same, shorter, is in the app: Help > Files, Tracker and scripting….
+Help > What's new… goes through it a page at a time (it also shows itself
+once, after you first log in); on VitruvianOS it covers only what's there
+(dragging out, the chat files and `tg:` links), on Linux what's new there.
 
 ### Saved files remember where they came from
 

@@ -134,6 +134,27 @@ Powergram not running (look at the screenshot), and
 shows `application/x-vnd.powergram-deskbar`. Then remove the replicant
 (its handle's menu, Remove replicant).
 
+### tour-and-help
+
+Added in 0.2.22. Steps: start Powergram, quit WebPositive, then
+`hey Powergram shtr` (kMsgShowTour; the Help menu is in the main window,
+which needs an account).
+
+PASS when: OCR of the tour shows "Telegram, the BeOS way" with Skip and a
+blue "Show me around" button with a white paper plane; clicking it shows
+"Saved files remember their chat" and "1 of 8"; Next goes through to "Help
+is in the Help menu", "8 of 8" and Done; on "Your chats are files", Show me
+opens `~/config/settings/Powergram/Chats` in Tracker; on "Scripting with
+hey", Show me puts the hey commands on the clipboard. Then
+`hey Powergram shhl` opens "Files, Tracker and scripting", a scrolling help
+window with headings and the hey commands in a fixed font.
+
+With an account (by hand): on a fresh login the tour appears once, over the
+main window and never over the login window, with "Don't show this again"
+ticked; Skip, quit and start again: no tour. Help > What's new… brings it
+back and Help > Files, Tracker and scripting… opens the help window. On
+VitruvianOS the tour has 4 pages, on Linux 2 and no help item.
+
 ### file-types
 
 Steps: after Powergram has run once.

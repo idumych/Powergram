@@ -360,5 +360,11 @@ enum {
 	// message view → main window → app: selected text dragged to Tracker,
 	// which made a file for it: "chat_id", "message_id", "text",
 	// "directory" (entry_ref), "name"
-	kMsgSaveClipping = 'svcl'
+	kMsgSaveClipping = 'svcl',
+
+	// Help menu → app: the help window; the tour (HelpWindow, TourWindow)
+	kMsgShowHelp = 'shhl',
+	kMsgShowTour = 'shtr',
+	// tour → app, as it closes: "don't show" (bool)
+	kMsgTourDone = 'trdn'
 };

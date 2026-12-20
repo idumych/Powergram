@@ -117,6 +117,7 @@ Settings::Load()
 		const char* ignoredText;
 		if (archive.FindString("ignored", &ignoredText) == B_OK)
 			ignored = ignoredText;
+		tourHidden = archive.GetBool("tour hidden", tourHidden);
 	}
 	if (_ImportApiKeyFile())
 		return B_OK;
@@ -139,6 +140,8 @@ Settings::Save() const
 		archive.AddString("recent_emoji", emoji.c_str());
 	if (!ignored.empty())
 		archive.AddString("ignored", ignored.c_str());
+	if (tourHidden)
+		archive.AddBool("tour hidden", true);
 
 	// Written beside it, then renamed over it: a crash or a full disk
 	// leaves the old file (and its API key), not half a new one.
