@@ -1,0 +1,102 @@
+{
+  "name": "Powergram 0.2.22",
+  "title": [
+    "Show me around,",
+    "the BeOS way."
+  ],
+  "subtitle": [
+    "A guided tour and a Help menu, unread counts per",
+    "forum topic, monochrome emoji and Linux fixes."
+  ],
+  "chips": [
+    [
+      "Tour",
+      "8 pages"
+    ],
+    [
+      "Topics",
+      "unread"
+    ],
+    [
+      "Noto Emoji",
+      ""
+    ]
+  ],
+  "footer": "AppImage mounts  ·  paste pictures  ·  less memory",
+  "style": "beos",
+  "cards": [
+    {
+      "path": "release-0.2.22/help.png",
+      "caption": "Files, Tracker and scripting",
+      "crop": [
+        0,
+        0,
+        530,
+        420
+      ],
+      "x": 600,
+      "y": 40,
+      "width": 330,
+      "angle": -3
+    },
+    {
+      "path": "release-0.2.22/tour-chats.png",
+      "caption": "Show me, page by page",
+      "x": 945,
+      "y": 50,
+      "width": 310,
+      "angle": 4,
+      "crop": [
+        2,
+        26,
+        408,
+        334
+      ]
+    },
+    {
+      "path": "release-0.2.22/tour-welcome.png",
+      "caption": "Help > What's new…",
+      "x": 705,
+      "y": 190,
+      "width": 340,
+      "angle": 1,
+      "crop": [
+        2,
+        26,
+        408,
+        334
+      ]
+    },
+    {
+      "path": "release-0.2.22/caret-before.png",
+      "caption": "Linux, before",
+      "x": 585,
+      "y": 560,
+      "width": 280,
+      "angle": 0
+    },
+    {
+      "path": "release-0.2.22/caret-after.png",
+      "caption": "Linux, 0.2.22",
+      "x": 995,
+      "y": 560,
+      "width": 265,
+      "angle": 0
+    }
+  ],
+  "arrows": [
+    {
+      "from": [
+        872,
+        590
+      ],
+      "to": [
+        988,
+        590
+      ],
+      "label": "Cursor in place",
+      "label_pos": "above",
+      "bend": 0
+    }
+  ]
+}

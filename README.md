@@ -21,6 +21,13 @@ From [Releases](https://github.com/idumych/Powergram/releases):
   `chmod +x Powergram-0.2.22-x86_64.AppImage && ./Powergram-0.2.22-x86_64.AppImage`
   (`-aarch64` on ARM)
 
+[![Powergram 0.2.22: Show me around, the BeOS way. Screenshots of the new guided tour and the Help window on Renku OS, and the text cursor on Linux before and after this release's fix](docs/release-0.2.22.png)](https://github.com/idumych/Powergram/releases/tag/v0.2.22)
+
+New in 0.2.22: a guided tour and a Help menu, unread counts per forum topic,
+monochrome emoji where colour can't be drawn, and on Linux an AppImage that
+runs without unpacking, a cursor that stays in place, pasting pictures, and
+less memory. See the [release notes](https://github.com/idumych/Powergram/releases/tag/v0.2.22).
+
 The app was called Paper Plane for Haiku up to 0.1.0; Powergram replaces
 that package and keeps your login and settings.
 
