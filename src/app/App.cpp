@@ -79,6 +79,8 @@ extern "C" BView* instantiate_deskbar_item(float maxWidth, float maxHeight);
 #include "Settings.h"
 #include "SettingsWindow.h"
 #include "TdClient.h"
+#include "TourWindow.h"
+#include "HelpWindow.h"
 #include "VoicePlayer.h"
 #include "VoiceRecorder.h"
 
@@ -343,6 +345,7 @@ private:
 	BMessageRunner* fFlushRunner;
 	bool fQuitting;
 	bool fClosed;
+	bool fTourOffered = false;   // shown this run, after the login
 	BMessage fPendingFiles;   // dropped before there were chats to pick from
 	ChatFiles fChatFiles;     // the main list as files, for Tracker and queries
 	std::string fPendingLink;  // a tg: link from before there were chats
@@ -2620,6 +2623,13 @@ App::_HandleAuth()
 			}
 			fOnline = -1;
 			_SetOnline(fActive);
+			// The tour, once: over the main window, never over the login.
+			// Its "Don't show this again" starts ticked, so it stays away
+			// unless the user unticks it.
+			if (!fTourOffered && !fSettings.tourHidden) {
+				fTourOffered = true;
+				ShowTourWindow(true);
+			}
 			return;
 
 		case AuthStep::Closed:
@@ -3083,6 +3093,25 @@ App::MessageReceived(BMessage* message)
 				fSettingsWindow->Unlock();
 			}
 			break;
+
+		case kMsgShowHelp:
+			ShowHelpWindow();
+			break;
+
+		case kMsgShowTour:
+			fTourOffered = true;
+			ShowTourWindow(fSettings.tourHidden);
+			break;
+
+		case kMsgTourDone:
+		{
+			bool hidden = message->GetBool("don't show", fSettings.tourHidden);
+			if (hidden != fSettings.tourHidden) {
+				fSettings.tourHidden = hidden;
+				fSettings.Save();
+			}
+			break;
+		}
 
 		case kMsgSettingsChanged:
 			fPrefs = AppSettings::FromMessage(message);

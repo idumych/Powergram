@@ -44,6 +44,7 @@
 #include "BitmapUtils.h"
 #include "ChatPicker.h"
 #include "ComposeWindows.h"
+#include "HelpWindow.h"
 #include "SendFilesWindow.h"
 #include "TouchScroll.h"
 #include "SettingsWindow.h"
@@ -711,6 +712,14 @@ MainWindow::MainWindow(BRect frame, bool testDc,
 		chat->AddItem(item);
 	}
 	bar->AddItem(chat);
+	// HIG: Help last. The BeOS features' help where this build has them.
+	BMenu* help = new BMenu("Help");
+#ifdef PG_TRACKER_FEATURES
+	help->AddItem(new BMenuItem(PG_HELP_TITLE B_UTF8_ELLIPSIS, new BMessage(kMsgShowHelp)));
+#endif
+	help->AddItem(new BMenuItem("What's new" B_UTF8_ELLIPSIS, new BMessage(kMsgShowTour)));
+	help->SetTargetForItems(be_app);
+	bar->AddItem(help);
 
 	fList = new ChatListView();
 	fList->SetSelectionMessage(new BMessage(kMsgSelectionChanged));
