@@ -41,8 +41,10 @@ done
 
 # The package; haiku >= r1~beta6 is satisfied by Renku arm64
 # (r1~beta6_hrevNNNNN_NNN). Opus and libogg come from Renku's arm64 ports,
-# and pictures need the translators, a package of their own on Renku arm64;
-# emoji need noto_emoji, which the app asks for when it's missing. GIFs
+# and pictures need the translators, a package of their own on Renku arm64.
+# Renku's arm64 ports have no emoji font (no noto_emoji), so the package
+# brings Noto Emoji, the monochrome font app_server falls back to for emoji
+# (third_party/noto-emoji). GIFs
 # play with FFmpeg's libavcodec (ffmpeg6 or ffmpeg8 from Renku's ports),
 # which the app loads itself (Mp4Player.cpp).
 # The host mimeset can't read arm64 binaries.
@@ -52,6 +54,9 @@ REQ="
 	lib:libogg
 	lib:libavcodec
 	haiku_datatranslators"
+FONTS=third_party/noto-emoji/NotoEmoji-Regular.ttf
+FONTS_LICENSE=third_party/noto-emoji/OFL.txt
+FONTS_LICENSE_NAME="SIL Open Font License v1.1"
 set_attrs() {
 	addattr -t mime BEOS:TYPE application/x-vnd.Be-elfexecutable "$1"
 	addattr -t mime BEOS:APP_SIG "$APP_SIG" "$1"

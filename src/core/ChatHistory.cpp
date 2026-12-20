@@ -345,7 +345,8 @@ ParseMedia(const json& content, Message& m)
 	}
 	else if (type == "messageAnimatedEmoji") {
 		// Telegram animates it with a sticker: its still image when Haiku
-		// can decode one (in colour, which emoji fonts aren't on Haiku),
+		// can decode one (in colour; Haiku's and V\OS's app_server draw
+		// emoji fonts in one colour, only Renku's draws colour ones),
 		// else the emoji itself, large and without a bubble.
 		m.media = StickerMedia(Field(Field(content, "animated_emoji"), "sticker"));
 		m.media.kind = Media::kSticker;

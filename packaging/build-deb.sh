@@ -47,6 +47,13 @@ install -D -m 0755 obj/PowergramDeskbar "$PKG/system/add-ons/Powergram/Powergram
 ln -s "/system/apps/$APP_NAME" "$PKG/system/data/deskbar/menu/Applications/$APP_NAME"
 ln -s "/system/apps/$APP_NAME" "$PKG/usr/bin/$APP_CMD"
 
+# Noto Emoji, the monochrome emoji font V\OS's app_server falls back to:
+# Debian has no package of it (fonts-noto-color-emoji is the colour font,
+# which app_server doesn't draw). /usr/share/fonts is V\OS's system font
+# folder; app_server reads it at the start of a session.
+install -D -m 0644 third_party/noto-emoji/NotoEmoji-Regular.ttf \
+	"$PKG/usr/share/fonts/truetype/$APP_CMD/NotoEmoji-Regular.ttf"
+
 # 3. Attributes. dpkg drops xattrs, so they ship on an EMPTY placeholder in a
 #    tarball, and postinst copies the attributes (not the file!) onto the
 #    real binary.
@@ -63,7 +70,10 @@ tar --xattrs --xattrs-include='user.*' --owner=0 --group=0 --numeric-owner \
 	-C "$STAGE" "./system/apps/$APP_NAME"
 
 # 4. Docs
-cp LICENSE "$PKG/usr/share/doc/$APP_CMD/copyright"
+{ cat LICENSE
+  printf '\nFiles: usr/share/fonts/truetype/%s/NotoEmoji-Regular.ttf\n' "$APP_CMD"
+  printf 'Noto Emoji, Copyright 2013 Google LLC. SIL Open Font License 1.1:\n\n'
+  cat third_party/noto-emoji/OFL.txt; } > "$PKG/usr/share/doc/$APP_CMD/copyright"
 printf '%s (%s-%s) unstable; urgency=medium\n\n  * %s %s; see %s/releases.\n\n -- %s  %s\n' \
 	"$APP_CMD" "$VERSION" "$REVISION" "$APP_NAME" "$VERSION" "$HOMEPAGE" "$PACKAGER" \
 	"$(date -R -u -d "@$SOURCE_DATE_EPOCH")" | gzip -9n > "$PKG/usr/share/doc/$APP_CMD/changelog.Debian.gz"

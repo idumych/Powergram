@@ -153,6 +153,15 @@ need the Noto Color Emoji font, which most desktops have. The unread count
 needs Hokku's Deskbar or a tray; it hasn't been tried in a desktop's tray
 yet.
 
+Emoji on Haiku, Renku OS and VitruvianOS are drawn with Noto Emoji, a
+monochrome font, in the text colour (so they suit dark themes too): their
+app_server can't draw colour emoji, except Renku OS's recent nightlies,
+which use Noto Color Emoji instead when `noto_emoji_color` is installed.
+The x86_64 package requires `noto_emoji`; the Renku arm64 and VitruvianOS
+packages bring the font themselves, as neither has a package of it.
+On VitruvianOS it's read when a session starts: log out and back in once
+after installing.
+
 ## Files, Tracker and scripting (Haiku and Renku OS)
 
 New in 0.2.21. These use what Haiku inherited from BeOS: attributes on
@@ -360,7 +369,7 @@ The same window on Linux (X11), with the emoji picker in Noto Color Emoji.
 | Platform | State |
 |---|---|
 | Renku OS / Haiku R1/beta6, x86_64 | Builds and runs; the package is built in CI on Haiku R1/beta6. The 0.2.21 package was tested on Haiku R1/beta6 in a VM, logged out: the login pages, a made-up key reaching Telegram, the Settings window, `hey`, the Tracker add-on, the replicant surviving a Tracker restart, and the file types and index it registers |
-| Renku OS arm64 | Preview. Tested on Renku's arm64 nightly in an emulated machine, booted from a fresh copy of its image (an image boots only once, RenkuOS/Source#480), not on real hardware: installing, the API key page, my.telegram.org opening in WebPositive, a Paper Plane settings folder moving over, a made-up key reaching Telegram and being rejected, and quitting. Built against Renku's arm64 packages, with voice messages, videos and pictures (Opus, libogg and the translators come from its repositories); no emoji font for arm64 yet |
+| Renku OS arm64 | Preview. Tested on Renku's arm64 nightly in an emulated machine, booted from a fresh copy of its image (an image boots only once, RenkuOS/Source#480), not on real hardware: installing, the API key page, my.telegram.org opening in WebPositive, a Paper Plane settings folder moving over, a made-up key reaching Telegram and being rejected, and quitting. Built against Renku's arm64 packages, with voice messages, videos and pictures (Opus, libogg and the translators come from its repositories); the package brings the Noto Emoji font, which Renku's arm64 repositories don't have |
 | VitruvianOS 0.7, amd64 and arm64 (`.deb`) | Preview. Tested on VitruvianOS 0.7.0 installed onto a 20 GiB disk in a VM: installing with apt, the app signature, a Paper Plane settings folder moving over, the API key page, my.telegram.org opening in NetPlus, a made-up key reaching Telegram and being rejected, and quitting. Voice messages open in the system's player and can't be recorded, and videos, video stickers and the sounds aren't available there. The arm64 package was only checked as a package, never installed or run: there's no working VitruvianOS arm64 machine to test it on |
 | Linux, x86_64 and aarch64 (AppImage, built with Hokku) | Preview: the login, the main window and the pickers run under X11 here, and CI starts both AppImages under X11 and Wayland. The 0.2.22 AppImage was tested mounted (as it runs for users) on Ubuntu 24.04 in a VM: the API key page, the text cursor after kerned text, and Hokku's clipboard (pictures and copied files) and X11 file drops with the AppImage's own libraries. Attaching in a chat and drag and drop from a real file manager weren't tried. Voice messages and videos open in the desktop's player |
 
@@ -415,7 +424,9 @@ TDLib, if not given); release AppImages are built by CI on Ubuntu 24.04.
 HaikuPorts' TDLib is static only, so it's linked into the app; the result
 needs OpenSSL, zlib, Opus, Ogg and `noto_emoji` at run time, which the
 x86_64 package requires (pkgman installs them). The arm64 package links
-TDLib, OpenSSL and zlib in and requires Opus, libogg and the translators.
+TDLib, OpenSSL and zlib in, requires Opus, libogg and the translators, and
+ships Noto Emoji (`third_party/noto-emoji`, SIL Open Font License), as the
+VitruvianOS package does.
 
 `make test` runs the core tests (login flow, chat list, history, throttling,
 files and download progress, stickers, formatting, presence, voice, chat info,
