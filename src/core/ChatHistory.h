@@ -25,6 +25,7 @@ struct Media {
 	std::string minithumbnail; // tiny inline JPEG (decoded), shown blurred first
 	bool spoiler = false;      // hidden until clicked
 	bool secret = false;       // self-destructing: hidden until opened
+	bool captionAbove = false; // the caption goes above it (kept when edited)
 	std::string emoji;         // stickers: shown when there's no image
 	// Animated stickers: the .tgs (Lottie) or .webm file that plays; GIFs:
 	// their silent .mp4, which plays in the bubble.
@@ -244,7 +245,8 @@ json ViewMessages(int64_t chatId, const std::vector<int64_t>& ids);
 void AddReply(json& request, int64_t replyTo);
 json SendText(int64_t chatId, const std::string& text, int64_t replyTo = 0,
 	const json& entities = json());
-json EditText(int64_t chatId, int64_t messageId, const std::string& text);
+json EditText(int64_t chatId, int64_t messageId, const std::string& text,
+	const json& entities = json());
 // A photo's, video's or file's caption (editMessageText is for text only).
 json EditCaption(int64_t chatId, int64_t messageId, const std::string& caption);
 json Delete(int64_t chatId, const std::vector<int64_t>& ids, bool forEveryone);
@@ -375,6 +377,12 @@ std::vector<json> SendFiles(int64_t chatId, const std::vector<OutgoingFile>& fil
 // Replaces a sent photo, video or file with `file`, keeping the message.
 json EditMedia(int64_t chatId, int64_t messageId, const OutgoingFile& file,
 	const std::string& caption);
+// The same with a formatted caption (a formattedText).
+json EditMediaFormatted(int64_t chatId, int64_t messageId, const OutgoingFile& file,
+	const json& caption);
+// The same with a formatted caption (a formattedText).
+std::vector<json> SendFilesFormatted(int64_t chatId, const std::vector<OutgoingFile>& files,
+	const json& caption, int64_t replyTo = 0);
 
 } // namespace request
 

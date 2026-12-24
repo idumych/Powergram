@@ -37,6 +37,7 @@ struct MessageRow {
 	// 5 round video message, 6 voice message, 7 Haiku vector icon (HVIF),
 	// 8 document or music file.
 	int32 mediaKind;
+	bool captionAbove = false;  // the caption shows above the media
 	int32 duration;             // videos and voice messages, seconds
 	std::string waveform;       // voice messages: a 0..31 level per byte
 	BString imagePath;          // downloaded image, or empty for now

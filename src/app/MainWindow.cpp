@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <cstdlib>
 #include <cstring>
 
 #include "../core/ChatHistory.h"
@@ -88,6 +89,7 @@ enum {
 	kMsgSendScheduleAsk = 'sdsa',
 	kMsgSendAt = 'sdat',
 	kMsgSendWhenOnline = 'sdwo',
+	kMsgSendPlain = 'sdpl',
 	kMsgChatWindow = 'cwin',
 	kMsgPasteFiles = 'pstf'
 };
@@ -1021,6 +1023,7 @@ MainWindow::_UpdateHistory(const BMessage* history)
 		row.replyText = history->GetString("reply_text", i, "");
 		row.replyTo = history->GetInt64("reply_to", i, 0);
 		row.mediaKind = history->GetInt32("media_kind", i, 0);
+		row.captionAbove = history->GetBool("caption_above", i, false);
 		row.imagePath = history->GetString("image", i, "");
 		row.minithumbnail = FindBytes(history, "mini", i);
 		row.mediaWidth = history->GetInt32("media_w", i, 0);
@@ -1075,7 +1078,7 @@ MainWindow::_UpdateHistory(const BMessage* history)
 
 
 void
-MainWindow::_Send(bool silent, int64 sendAt, bool whenOnline)
+MainWindow::_Send(bool silent, int64 sendAt, bool whenOnline, bool plain)
 {
 	BString text(fEntry->Text());
 	const MessageRow* edited = fEditing != 0 ? fMessages->Row(fEditing) : nullptr;
@@ -1088,6 +1091,13 @@ MainWindow::_Send(bool silent, int64 sendAt, bool whenOnline)
 		edit.AddInt64("message_id", fEditing);
 		edit.AddString("text", fEntry->Text());
 		edit.AddBool("caption", caption);
+		edit.AddBool("caption_above", caption && edited->captionAbove);
+		edit.AddBool("plain", plain);
+		for (size_t i = 0; i < fMentioned.size(); i++) {
+			edit.AddString("mention_name", fMentioned[i].first.c_str());
+			edit.AddInt64("mention_user", fMentioned[i].second);
+			edit.AddInt64("mention_at", (int64)fMentionedAt[i]);
+		}
 		be_app->PostMessage(&edit);
 	} else {
 		BMessage send(kMsgSendText);
@@ -1097,6 +1107,7 @@ MainWindow::_Send(bool silent, int64 sendAt, bool whenOnline)
 		send.AddBool("silent", silent);
 		send.AddInt64("send_at", sendAt);
 		send.AddBool("when_online", whenOnline);
+		send.AddBool("plain", plain);
 		for (size_t i = 0; i < fMentioned.size(); i++) {
 			send.AddString("mention_name", fMentioned[i].first.c_str());
 			send.AddInt64("mention_user", fMentioned[i].second);
@@ -1353,6 +1364,48 @@ MainWindow::_StartEdit(int64 messageId)
 	fEntry->SetText(row->text);
 	fEntry->MakeFocus(true);
 	fEntry->TextView()->SelectAll();
+	// Its mentions of people without a username, so they're kept even if
+	// it's saved before the Markdown below arrives (or if that fails).
+	fMentioned.clear();
+	fMentionedAt.clear();
+	const char* kUserLink = "tg://user?id=";
+	for (const pp::Span& span : row->spans) {
+		if (span.url.compare(0, strlen(kUserLink), kUserLink) != 0 || span.start < 0
+			|| span.length <= 0 || span.start + span.length > row->text.Length())
+			continue;
+		BString name;
+		row->text.CopyInto(name, span.start, span.length);
+		fMentioned.push_back({name.String(), strtoll(span.url.c_str() + strlen(kUserLink),
+			nullptr, 10)});
+		fMentionedAt.push_back((size_t)span.start);
+	}
+	// The text shows at once; its formatting, as Markdown, comes from the
+	// app (kMsgEditDraft).
+	BMessage ask(kMsgEditMarkdown);
+	ask.AddInt64("chat_id", fOpenChat);
+	ask.AddInt64("message_id", messageId);
+	be_app->PostMessage(&ask);
+}
+
+
+void
+MainWindow::_SetEditDraft(const BMessage* draft)
+{
+	// Still editing that message, and nothing typed into it yet.
+	int64 id = draft->GetInt64("message_id", 0);
+	const MessageRow* row = fMessages->Row(id);
+	if (draft->GetInt64("chat_id", 0) != fOpenChat || fEditing != id || row == nullptr
+		|| row->text != fEntry->Text())
+		return;
+	fEntry->SetText(draft->GetString("text", ""));
+	fEntry->TextView()->SelectAll();
+	fMentioned.clear();
+	fMentionedAt.clear();
+	const char* name;
+	for (int32 i = 0; draft->FindString("mention_name", i, &name) == B_OK; i++) {
+		fMentioned.push_back({name, draft->GetInt64("mention_user", i, 0)});
+		fMentionedAt.push_back((size_t)draft->GetInt64("mention_at", i, 0));
+	}
 }
 
 
@@ -1386,8 +1439,11 @@ MainWindow::_CancelCompose()
 	if (!fComposeBar->IsHidden())
 		fComposeBar->Hide();
 	fSendButton->SetLabel(fCanJoin ? "Join" : "Send");
-	if (wasEditing)
+	if (wasEditing) {
 		fEntry->SetText("");
+		fMentioned.clear();   // the edited message's
+		fMentionedAt.clear();
+	}
 }
 
 
@@ -2009,10 +2065,22 @@ MainWindow::MessageReceived(BMessage* message)
 			break;
 		case kMsgSendMenu:
 		{
-			if (fOpenChat == 0 || fCanJoin || fRecording || fEditing != 0)
+			if (fOpenChat == 0 || fCanJoin || fRecording)
 				break;
 			bool empty = BString(fEntry->Text()).Trim().IsEmpty();
 			BPopUpMenu* menu = new BPopUpMenu("send options", false, false);
+			if (fEditing != 0) {
+				// Markdown markers kept as typed, e.g. __init__.py
+				const MessageRow* edited = fMessages->Row(fEditing);
+				BMenuItem* plain = new BMenuItem("Save without formatting",
+					new BMessage(kMsgSendPlain));
+				plain->SetEnabled(!empty || (edited != nullptr && edited->mediaKind != 0));
+				menu->AddItem(plain);
+				menu->SetTargetForItems(this);
+				menu->SetAsyncAutoDestruct(true);
+				menu->Go(message->GetPoint("where", BPoint()), true, true, true);
+				break;
+			}
 			BMenuItem* silent = new BMenuItem("Send without sound", new BMessage(kMsgSendSilent));
 			BMenuItem* schedule = new BMenuItem("Schedule message" B_UTF8_ELLIPSIS,
 				new BMessage(kMsgSendScheduleAsk));
@@ -2022,9 +2090,14 @@ MainWindow::MessageReceived(BMessage* message)
 			// person's exact status.
 			schedule->SetEnabled(!empty && !fSecretChat);
 			online->SetEnabled(!empty && fCanSendWhenOnline);
+			BMenuItem* plain = new BMenuItem("Send without formatting",
+				new BMessage(kMsgSendPlain));
+			plain->SetEnabled(!empty);
 			menu->AddItem(silent);
 			menu->AddItem(schedule);
 			menu->AddItem(online);
+			menu->AddSeparatorItem();
+			menu->AddItem(plain);
 			menu->SetTargetForItems(this);
 			menu->SetAsyncAutoDestruct(true);
 			menu->Go(message->GetPoint("where", BPoint()), true, true, true);
@@ -2038,6 +2111,9 @@ MainWindow::MessageReceived(BMessage* message)
 			break;
 		case kMsgSendWhenOnline:
 			_Send(false, 0, true);
+			break;
+		case kMsgSendPlain:
+			_Send(false, 0, false, true);
 			break;
 		case kMsgSendScheduleAsk:
 		{
@@ -2175,6 +2251,9 @@ MainWindow::MessageReceived(BMessage* message)
 			break;
 		case kMsgReply:
 			_StartReply(message->GetInt64("message_id", 0));
+			break;
+		case kMsgEditDraft:
+			_SetEditDraft(message);
 			break;
 		case kMsgEdit:
 			_StartEdit(message->GetInt64("message_id", 0));

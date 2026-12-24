@@ -40,10 +40,12 @@ private:
 	void _ShowFindBar(bool show);
 	void _UpdateHistory(const BMessage* history);
 	void _SelectionChanged();
-	void _Send(bool silent = false, int64 sendAt = 0, bool whenOnline = false);
+	void _Send(bool silent = false, int64 sendAt = 0, bool whenOnline = false,
+			bool plain = false);
 	void _ShowMessageMenu(const BMessage* properties);
 	void _StartReply(int64 messageId);
 	void _StartEdit(int64 messageId);
+	void _SetEditDraft(const BMessage* draft);
 	void _CancelCompose();
 	// Whether a file can replace this message's photo, video or file.
 	bool _CanReplaceMedia(int64 messageId) const;
