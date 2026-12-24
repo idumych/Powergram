@@ -1231,9 +1231,9 @@ void
 MainWindow::_ShowSponsoredOptions(const BMessage* options)
 {
 	// Telegram asks why, with answers of its own; the question heads the
-	// menu, where the report was started.
-	if (options->GetInt64("chat_id", 0) != fOpenChat)
-		return;
+	// menu, where the report was started. It's asked even if another chat
+	// is open by now: the answers carry the ad's chat.
+	int64 chatId = options->GetInt64("chat_id", 0);
 	int64 id = options->GetInt64("message_id", 0);
 	BPopUpMenu* menu = new BPopUpMenu("report", false, false);
 	BMenuItem* title = new BMenuItem(options->GetString("title", "Report ad"), nullptr);
@@ -1243,6 +1243,7 @@ MainWindow::_ShowSponsoredOptions(const BMessage* options)
 	const char* option;
 	for (int32 i = 0; options->FindString("option", i, &option) == B_OK; i++) {
 		BMessage* message = new BMessage(kMsgSponsoredReport);
+		message->AddInt64("chat_id", chatId);
 		message->AddInt64("message_id", id);
 		message->AddString("option", option);
 		menu->AddItem(new BMenuItem(options->GetString("text", i, option), message));
@@ -2173,8 +2174,10 @@ MainWindow::MessageReceived(BMessage* message)
 		case kMsgSponsoredClick:
 		case kMsgSponsoredViewed:
 		case kMsgSponsoredReport:
-			message->RemoveName("chat_id");
-			message->AddInt64("chat_id", fOpenChat);
+			// For the open chat, unless it says which (an answer to a
+			// report's question)
+			if (!message->HasInt64("chat_id"))
+				message->AddInt64("chat_id", fOpenChat);
 			be_app->PostMessage(message);
 			break;
 		case kMsgSponsoredOptions:

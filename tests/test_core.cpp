@@ -1437,6 +1437,10 @@ TestSponsored()
 	// A view is reported once, and only for a message that's there.
 	CHECK(ads.MarkViewed(-1048576));
 	CHECK(!ads.MarkViewed(-1048576));
+	// The ads asked for again (the channel reopened) keep what was viewed.
+	SponsoredMessages again = ads;
+	again.Set({{"@type", "sponsoredMessages"}, {"messages", json::array()}});
+	CHECK(!again.MarkViewed(-1048576));
 	CHECK(!ads.MarkViewed(5));
 	ads.Remove(-1048576);
 	CHECK(ads.Shown() == nullptr);
@@ -1461,6 +1465,15 @@ TestSponsored()
 			"https://t.me@example.com/", "ftp://t.me/x", "t.me/x", "",
 			"https://fragment.com.evil.org"})
 		CHECK(!OpensWithoutConfirming(url));
+	// What browsers read differently before the first "/" asks too: a
+	// backslash (read as "/"), whitespace, control characters, and anything
+	// but letters, digits, dots and dashes in the host.
+	for (const char* url : {"https://evil.com\\@t.me/x", "https://evil.com\\.t.me/",
+			"https://t.me\\@evil.com", "https://evil.com t.me/", "https://evil.com\tt.me/",
+			"https://evil.com\nt.me/", "https://evil.com\x7f@t.me/",
+			"https://t\xC3\xA9.me/", "https://t_me.t.me/", "https://xn--t-me.t.me%2F@evil.com/"})
+		CHECK(!OpensWithoutConfirming(url));
+	CHECK(OpensWithoutConfirming("https://t.me/a\\b"));   // after the first "/": the path
 
 	// Reports: done, a question with options, or ads hidden.
 	CHECK(ParseSponsoredReport({{"@type", "reportSponsoredResultOk"}}).kind

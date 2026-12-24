@@ -987,6 +987,9 @@ App::_OpenChat(int64 id, bool latest, int32 topic)
 		_StopRecording(false);
 	fHistory.reset();
 	fPinned = pp::PinnedMessages();
+	// Reopening the same channel (Jump to latest) is the same viewing: its
+	// ads keep what was reported as viewed.
+	pp::SponsoredMessages keptAds = sameChat ? fSponsored : pp::SponsoredMessages();
 	fSponsored = pp::SponsoredMessages();
 	fTyping.Reset();
 	fLoadingHistory = false;
@@ -1015,7 +1018,7 @@ App::_OpenChat(int64 id, bool latest, int32 topic)
 	// opens (TDLib caches it), as Telegram's API terms require.
 	if (const pp::Chat* chat = fChats.Find(id)) {
 		if (chat->kind == pp::Chat::kChannel) {
-			fSponsored = pp::SponsoredMessages(id);
+			fSponsored = keptAds.ChatId() == id ? keptAds : pp::SponsoredMessages(id);
 			_Send(pp::request::Sponsored(id));
 		}
 	}
@@ -2173,15 +2176,16 @@ App::_SponsoredClick(const BMessage* message)
 	const pp::SponsoredMessage* ad = chatId == fSponsored.ChatId() ? fSponsored.Find(id) : nullptr;
 	if (ad == nullptr)
 		return;
-	// Telegram counts the click first; then a link in its text, or its own.
-	_Send(pp::request::ClickSponsored(chatId, id, message->GetBool("media", false)));
+	// A link in its text, or its own. Telegram counts the click before the
+	// link opens; a link that asks first counts only once it's opened.
+	bool media = message->GetBool("media", false);
 	std::string url = message->GetString("url", "");
 	if (url.empty())
 		url = ad->url;
-	if (url.empty())
-		return;
-	if (pp::OpensWithoutConfirming(url)) {
-		_OpenLink(url);
+	if (url.empty() || pp::OpensWithoutConfirming(url)) {
+		_Send(pp::request::ClickSponsored(chatId, id, media));
+		if (!url.empty())
+			_OpenLink(url);
 		return;
 	}
 	// Anywhere else is asked about first, showing where it goes.
@@ -2192,6 +2196,9 @@ App::_SponsoredClick(const BMessage* message)
 	alert->SetShortcut(0, B_ESCAPE);
 	BMessage* open = new BMessage(kMsgSponsoredOpen);
 	open->AddString("url", url.c_str());
+	open->AddInt64("chat_id", chatId);
+	open->AddInt64("message_id", id);
+	open->AddBool("media", media);
 	alert->Go(new BInvoker(open, this));
 }
 
@@ -3575,13 +3582,21 @@ App::MessageReceived(BMessage* message)
 		{
 			int64 chatId = message->GetInt64("chat_id", 0);
 			int64 id = message->GetInt64("message_id", 0);
-			if (chatId == fSponsored.ChatId() && fSponsored.Find(id) != nullptr)
-				_Send(pp::request::ReportSponsored(chatId, id, message->GetString("option", "")));
+			// An answer to Telegram's question (an option) carries the chat
+			// the question came for, which may no longer be open.
+			std::string option = message->GetString("option", "");
+			if ((chatId == fSponsored.ChatId() && fSponsored.Find(id) != nullptr)
+				|| (!option.empty() && chatId != 0))
+				_Send(pp::request::ReportSponsored(chatId, id, option));
 			break;
 		}
 		case kMsgSponsoredOpen:
-			if (message->GetInt32("which", 0) == 1)
+			// Open picked: the click counts now, then the link opens
+			if (message->GetInt32("which", 0) == 1) {
+				_Send(pp::request::ClickSponsored(message->GetInt64("chat_id", 0),
+					message->GetInt64("message_id", 0), message->GetBool("media", false)));
 				_OpenLink(message->GetString("url", ""));
+			}
 			break;
 
 		case kMsgJoinChat:

@@ -100,6 +100,15 @@ OpensWithoutConfirming(const std::string& url)
 		from = 7;
 	else
 		return false;
+	// Browsers read "\" as "/", and treat whitespace and control characters
+	// in their own ways: with any of them before the first "/", where the
+	// link goes isn't what it looks like (https://evil.com\@t.me/), so ask.
+	std::string authority = u.substr(from, u.find('/', from) - from);
+	for (char c : authority) {
+		unsigned char b = (unsigned char)c;
+		if (c == '\\' || std::isspace(b) || b < 0x20 || b == 0x7f)
+			return false;
+	}
 	std::string host = u.substr(from, u.find_first_of("/?#", from) - from);
 	size_t at = host.rfind('@');
 	if (at != std::string::npos)
@@ -109,6 +118,10 @@ OpensWithoutConfirming(const std::string& url)
 		host = host.substr(0, colon);
 	if (!host.empty() && host.back() == '.')
 		host.pop_back();
+	// Only plain letters, digits, dots and dashes in the host
+	static const std::regex kPlainHost("^[a-z0-9.-]+$");
+	if (!std::regex_match(host, kPlainHost))
+		return false;
 	// The spec's list of Telegram's own domains, and their subdomains.
 	static const std::regex kTelegram(
 		"(^|\\.)(telegram\\.(org|me|dog)|t\\.me|te\\.?legra\\.ph|graph\\.org"
