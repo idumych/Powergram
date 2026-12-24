@@ -158,11 +158,13 @@ private:
 
 	// One key, as the input server sends it: to the window's preferred
 	// handler, which the window turns into its focus view.
-	void _Key(const char* bytes, int32 key, uint32 modifiers = 0)
+	void _Key(const char* bytes, int32 key, uint32 modifiers = 0, int32 repeat = 0)
 	{
 		BMessage down(B_KEY_DOWN);
 		down.AddInt64("when", system_time());
 		down.AddInt32("modifiers", modifiers);
+		if (repeat > 0)
+			down.AddInt32("be:key_repeat", repeat);
 		down.AddInt32("key", key);
 		down.AddInt8("byte", bytes[0]);
 		down.AddString("bytes", bytes);
@@ -178,7 +180,7 @@ private:
 		}
 	}
 
-	void _Enter() { _Key("\n", 0x47); }
+	void _Enter(int32 repeat = 0) { _Key("\n", 0x47, 0, repeat); }
 
 	// What a click into another field does to the focus.
 	void _Focus(const char* view)
@@ -259,6 +261,9 @@ private:
 			{"find:abc"});
 		_Enter();
 		_Expect("Enter in the find field searches again", {"find:abc"});
+		_Enter(1);
+		_Enter(2);
+		_Expect("holding Enter down in the find field doesn't search again", {});
 
 		// In a group, Enter picks the @-suggestion shown, and doesn't send.
 		BMessage select(kMsgSelectChat);

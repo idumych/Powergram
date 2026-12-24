@@ -627,6 +627,10 @@ public:
 		const char* bytes;
 		if (message->FindString("bytes", &bytes) != B_OK || bytes[0] != B_ENTER)
 			return B_DISPATCH_MESSAGE;
+		// Holding Enter down acts once, not on every key repeat
+		int32 repeat;
+		if (message->FindInt32("be:key_repeat", &repeat) == B_OK && repeat > 0)
+			return B_SKIP_MESSAGE;
 		if (fControl->IsEnabled())
 			fControl->Window()->PostMessage(fWhat);
 		return B_SKIP_MESSAGE;
