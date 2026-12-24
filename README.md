@@ -114,7 +114,9 @@ made-up data so far.
   `__italic__`, `~~strikethrough~~`, `||spoiler||`, `` `code` ``, ```` ```code
   blocks``` ```` (with a language after the first three backticks) and
   `[text](link)`, in messages and captions; editing a message shows its
-  formatting that way again
+  formatting that way again. To send the markers as typed (`__init__.py`),
+  right-click Send > Send without formatting, or Save without formatting
+  while editing
 - Before files go, a Send window shows them (pictures as thumbnails) with a
   caption field; pasting a picture (Alt+V, e.g. copied in ShowImage or a web
   page) or files copied in Tracker into the message box sends them the same way

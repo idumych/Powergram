@@ -378,6 +378,9 @@ std::vector<json> SendFiles(int64_t chatId, const std::vector<OutgoingFile>& fil
 json EditMedia(int64_t chatId, int64_t messageId, const OutgoingFile& file,
 	const std::string& caption);
 // The same with a formatted caption (a formattedText).
+json EditMediaFormatted(int64_t chatId, int64_t messageId, const OutgoingFile& file,
+	const json& caption);
+// The same with a formatted caption (a formattedText).
 std::vector<json> SendFilesFormatted(int64_t chatId, const std::vector<OutgoingFile>& files,
 	const json& caption, int64_t replyTo = 0);
 

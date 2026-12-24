@@ -29,6 +29,7 @@ json ParsedText(const json& reply, const std::string& text, const json& entities
 struct EditDraft {
 	std::string text;
 	Mentions mentions;
+	std::vector<size_t> mentionedAt;   // each mention's byte offset in `text`
 };
 // From a formattedText: getMarkdownText's answer, or the message's own text
 // if that failed.

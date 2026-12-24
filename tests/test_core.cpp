@@ -1553,10 +1553,12 @@ TestSendingFormatting()
 	EditDraft draft = EditDraftFrom(markdown);
 	CHECK(draft.text == "\xF0\x9F\x98\x80 Ann and **Bo**");
 	CHECK(draft.mentions == Mentions({{"Ann", 5}, {"Bo", 7}}));
+	CHECK(draft.mentionedAt == std::vector<size_t>({5, 15}));   // bytes, for mention_at
 	CHECK(Utf8Offset("\xF0\x9F\x98\x80 A", 2) == 4 && Utf8Offset("ab", 9) == 2);
 	CHECK(EditDraftFrom({{"@type", "formattedText"}, {"text", "x"}}).mentions.empty());
 	// The mentions found again in the edited text are where TDLib puts them.
 	CHECK(MentionEntities(draft.text, draft.mentions).size() == 2);
+	CHECK(MentionEntities(draft.text, draft.mentions, draft.mentionedAt).size() == 2);
 
 	// The text of a message, or the caption of one with media.
 	json text = {{"@type", "formattedText"}, {"text", "hello"}};
@@ -1665,6 +1667,11 @@ TestSendingFiles()
 		&& edit["input_message_content"]["@type"] == "inputMessagePhoto"
 		&& edit["input_message_content"]["photo"]["photo"]["path"] == "/new.jpg"
 		&& edit["input_message_content"]["caption"]["text"] == "Better");
+	json bold = {{"@type", "formattedText"}, {"text", "Better"}, {"entities", json::array({
+		{{"@type", "textEntity"}, {"offset", 0}, {"length", 6},
+			{"type", {{"@type", "textEntityTypeBold"}}}}})}};
+	CHECK(request::EditMediaFormatted(42, 9, file(OutgoingFile::kPhoto, "/new.jpg"), bold)
+		["input_message_content"]["caption"] == bold);
 	edit = request::EditCaption(42, 9, "");
 	CHECK(edit["@type"] == "editMessageCaption" && edit["caption"]["text"] == "");
 }

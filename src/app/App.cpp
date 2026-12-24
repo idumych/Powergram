@@ -1279,6 +1279,7 @@ App::_SendHistory()
 		bool outgoing = false, read = false, pending = false, failed = false;
 		bool edited = false, service = false, spoiler = false, secret = false;
 		int32 mediaKind = 0, mediaWidth = 0, mediaHeight = 0, duration = 0;
+		bool captionAbove = false;
 		std::string mini;
 		bool showAvatar = false;
 		int64 senderKey = 0;
@@ -1307,6 +1308,7 @@ App::_SendHistory()
 		list.AddString("reply_text", r.replyText);
 		list.AddInt64("reply_to", r.replyTo);
 		list.AddInt32("media_kind", r.mediaKind);
+		list.AddBool("caption_above", r.captionAbove);
 		list.AddString("image", r.image);
 		AddBytes(list, "mini", r.mini);
 		list.AddInt32("media_w", r.mediaWidth);
@@ -1432,6 +1434,7 @@ App::_SendHistory()
 
 		const pp::Media& media = m.media;
 		r.mediaKind = (int32)media.kind;
+		r.captionAbove = media.captionAbove;
 		if (media.kind != pp::Media::kNone) {
 			r.mediaWidth = media.width;
 			r.mediaHeight = media.height;
@@ -1654,14 +1657,16 @@ App::_SendFiles(const BMessage* message)
 			continue;  // folders aren't sent
 		files.push_back(ProbeFile(path.Path()));
 	}
+	// The caption, its Markdown read as in messages.
+	json formattedCaption = TypedText(caption, {});
 	// A photo, video or file being edited: the one file replaces it.
 	if (int64 editId = message->GetInt64("edit_id", 0)) {
 		if (files.size() == 1)
-			_Send(pp::request::EditMedia(chatId, editId, files[0], caption));
+			_Send(pp::request::EditMediaFormatted(chatId, editId, files[0], formattedCaption));
 		return;
 	}
 	for (const json& request : pp::request::SendFilesFormatted(chatId, files,
-			TypedText(caption, {}), replyTo))
+			formattedCaption, replyTo))
 		_Send(request);
 	if (open)
 		fTyping.Reset();
@@ -3577,11 +3582,11 @@ App::MessageReceived(BMessage* message)
 
 		case kMsgEditText:
 		{
-			// A photo's, video's or file's caption, or a message's text.
-			const pp::Message* edited = _FindMessage(message->GetInt64("chat_id", 0),
-				message->GetInt64("message_id", 0));
-			bool media = edited != nullptr && edited->media.kind != pp::Media::kNone;
-			_Send(OutgoingEdit(message, media, media && edited->media.captionAbove));
+			// A photo's, video's or file's caption (the window knows which
+			// from the message's row), or a message's text.
+			bool caption = message->GetBool("caption", false);
+			_Send(OutgoingEdit(message, caption,
+				caption && message->GetBool("caption_above", false)));
 			break;
 		}
 		case kMsgEditMarkdown:

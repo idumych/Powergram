@@ -1214,8 +1214,16 @@ json
 EditMedia(int64_t chatId, int64_t messageId, const OutgoingFile& file,
 	const std::string& caption)
 {
+	return EditMediaFormatted(chatId, messageId, file, Caption(caption));
+}
+
+
+json
+EditMediaFormatted(int64_t chatId, int64_t messageId, const OutgoingFile& file,
+	const json& caption)
+{
 	return {{"@type", "editMessageMedia"}, {"chat_id", chatId},
-		{"message_id", messageId}, {"input_message_content", FileContent(file, Caption(caption))},
+		{"message_id", messageId}, {"input_message_content", FileContent(file, caption)},
 		{"@extra", "edit"}};
 }
 

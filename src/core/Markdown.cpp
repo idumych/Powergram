@@ -45,8 +45,10 @@ EditDraftFrom(const json& formattedText)
 		int32_t offset = (int32_t)Int(entity, "offset");
 		size_t from = Utf8Offset(draft.text, offset);
 		size_t to = Utf8Offset(draft.text, offset + (int32_t)Int(entity, "length"));
-		if (to > from)
+		if (to > from) {
 			draft.mentions.push_back({draft.text.substr(from, to - from), Int(type, "user_id")});
+			draft.mentionedAt.push_back(from);
+		}
 	}
 	return draft;
 }

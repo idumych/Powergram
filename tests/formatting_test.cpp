@@ -222,10 +222,12 @@ public:
 			}
 			case kMsgEditText:
 			{
+				// As the app does: the window says whether it's a caption,
+				// and whether that goes above the media.
 				int64 id = message->GetInt64("message_id", 0);
-				const json& sent = _Content(id);
-				json request = OutgoingEdit(message, sent["@type"] != "messageText",
-					sent.value("show_caption_above_media", false));
+				bool caption = message->GetBool("caption", false);
+				json request = OutgoingEdit(message, caption,
+					caption && message->GetBool("caption_above", false));
 				BAutolock lock(fLock);
 				fEvents.push_back("edit:" + std::to_string(id) + ":"
 					+ message->GetString("text", ""));
@@ -379,6 +381,7 @@ private:
 			for (const char* name : {"mini", "avatar_mini", "waveform"})
 				AddBytes(history, name, "");
 			history.AddInt32("media_kind", mediaKind);
+			history.AddBool("caption_above", mediaKind != 0);   // as _Content's photo
 			history.AddInt32("media_w", mediaKind != 0 ? 800 : 0);
 			history.AddInt32("media_h", mediaKind != 0 ? 600 : 0);
 			history.AddInt32("animation_format", 0);
